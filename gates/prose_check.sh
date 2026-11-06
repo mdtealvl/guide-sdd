@@ -93,6 +93,9 @@ if [ -n "$EXCL" ]; then
     mv "$TMP/all3" "$TMP/all2"
   fi
 fi
+# Archived working specs (paths.archive) are history, not the spec: never measured.
+drop_archived "$CFG" < "$TMP/all2" > "$TMP/all3"
+mv "$TMP/all3" "$TMP/all2"
 [ -s "$TMP/all2" ] || { echo "FAIL $GATE: no spec shards matched $(printf '%s\n' "$SPEC_GLOBS" | paste -sd ',' - | sed 's/,/, /g')"; exit 1; }
 
 # ---------------------------------------------------------------- scope

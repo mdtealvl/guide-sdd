@@ -35,7 +35,7 @@ The content standard for one work item's **changelog entry**.
 - `<verb> <scoped object>` — e.g. *"Throttle sync retries on 429"*, not *"sync stuff"*.
 - Commits reference the id: **`feat(<ITEM-ID>): …`** / `fix(<ITEM-ID>): …` / `chore(<ITEM-ID>): …`.
 - The id is the join key for the whole trace (clause-ID → test → ship-SHA): title slug, every commit,
-  the provenance pin (§4).
+  the fold commit (§4).
 
 ---
 
@@ -91,10 +91,11 @@ POL-142/AC-2 — If three consecutive retries return 429 then the system shall
 ### The JOIN — AC → spec clause (Stage 7 fold)
 
 - The AC is the **transient** form of a behaviour; the canonical **spec clause** is its **durable** form.
-- On Done, each AC folds into the canonical spec as a current-state clause, **pinned**
-  `(§X per <ITEM-ID>, YYYY-MM-DD)` (`project-details.md#CL-5`, `spec-format/README.md#4`). The clause
-  is then authoritative; the AC is archived with the item.
-- The pin, the commit and the item share one id, so the spec stays back-derivable from the changelog.
+- On Done, each AC folds into the canonical spec as a terse current-state clause, in a spec commit of
+  its own whose message names `<ITEM-ID>` and says why (`project-details.md#CL-5`,
+  `spec-format/README.md#4`). The clause is then authoritative; the AC is archived with the item.
+- The fold commit and the item share one id, so the spec stays back-derivable from the changelog:
+  `git log` / `git blame` on a shard gives clause → item → date, with no provenance in the spec text.
 
 ---
 

@@ -4,7 +4,7 @@
 for this decision's home (from the Triage record) + the Stage-1 structure shard (persona route) +
 `project-details.md#SPEC-N` (authoring format, shard root, build command). On trigger:
 `spec-format/README.md` (shard + EARS rules), `changelog-conventions.md` (the item's seed ACs),
-`greenfield-vs-brownfield.md` (if unspecified), `definition-of-done.md` (the fold pin), `box-roles.md`
+`greenfield-vs-brownfield.md` (if unspecified), `definition-of-done.md` (the fold bar), `box-roles.md`
 (surface-back).
 
 - Active in **every** route — the gate before any test or code.
@@ -12,8 +12,8 @@ for this decision's home (from the Triage record) + the Stage-1 structure shard 
   conversational artifact.
 - Code does not start until the slice's spec is frozen and PM-approved.
 - **Seed clauses** = the changelog item's **EARS acceptance criteria** (`<ITEM-ID>/AC-n`,
-  `changelog-conventions.md`). Authoring refines them into canonical clauses; the Stage-7 fold pins
-  them to the item `(§X per <ITEM-ID>, date)` (`definition-of-done.md`).
+  `changelog-conventions.md`). Authoring refines them into canonical clauses; the Stage-7 fold lands
+  them in a spec commit of their own whose message names the item (`definition-of-done.md`).
 - **Spec authoring is PO-box work** — a worker box that finds the spec inadequate **surfaces back**
   (`box-roles.md`); it does not author or patch the canonical spec.
 - **Brownfield slice:** if no authoritative spec covers this area (`greenfield-vs-brownfield.md`),
@@ -29,12 +29,12 @@ Every change to canonical spec text — typo, new section, or wrong claim alike:
 1. **Negotiate** the exact inserted / removed / updated text and its location with the PO first.
 2. **Replace wholesale.** Old text goes; new text stands in its place. No Errata blocks, in-page addenda,
    DECISION/ruling brackets, strike-throughs, SUPERSEDED/CORRECTED chains, or dated deltas — the shard
-   always reads as current ground truth. The **only** in-text annotation is the provenance pin
-   `(§X per <unit-id>, YYYY-MM-DD)`, overwritten on each change, never chained. A retired clause-ID keeps a
+   always reads as current ground truth. **No in-text provenance** — no unit-ids, dates or rulings on a
+   clause; a pin left by an older fold is stripped when its clause changes. A retired clause-ID keeps a
    one-line lifecycle tag at its anchor, body removed (`lifecycle-states.md`); IDs are never reused.
-3. **Commit the spec edit by itself** (message: what changed and why) before the slice's code commits.
-   History (prior wording, rationale, reconciliation) lives in git and the changelog item, never in the
-   document.
+3. **Commit the spec edit by itself** (message: the unit-id, what changed and why) before the slice's
+   code commits. History (prior wording, rationale, reconciliation) lives in git and the changelog item,
+   never in the document; `git log` / `git blame` on the shard is the clause → unit trace.
 
 - What the chat *surfaces* but the PM has not *committed to* is **not** written until explicitly decided.
 
@@ -65,7 +65,6 @@ Every change to canonical spec text — typo, new section, or wrong claim alike:
   6. **Fold preserves form** — Stage 7 carries the draft's structure verbatim, never re-narrated.
   Exemplars: `project-details.md#SPEC-7`.
 - Cross-refs use real shard anchors / clause-IDs so `link_check` resolves them.
-- Transient working spec destined to fold: pin provenance now `(§X per <unit-id>, YYYY-MM-DD)`.
 
 ## The structure shard — approved with the spec
 
@@ -103,7 +102,7 @@ lanes diverge.
 - [ ] Shard manifest recorded (clause-ID ranges → shard paths, + the structure shard).
 - [ ] Structure shard final — every public member the clauses name is in the diagram and vice versa —
       or `structure: N/A — <reason>` on the item.
-- [ ] Cross-refs resolve; provenance pins present where folding is due.
+- [ ] Cross-refs resolve; no provenance in the shard text; the spec edit committed by itself, naming the unit.
 
 ---
 ### Gate(s) that close this stage

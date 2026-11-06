@@ -282,3 +282,69 @@ function Write-LfFile {
     $t = if ($Lines.Count -gt 0) { ($Lines -join "`n") + "`n" } else { '' }
     [System.IO.File]::WriteAllText($Path, $t, [System.Text.UTF8Encoding]::new($false))
 }
+
+function Get-ArchiveRegexes {
+    # paths.archive (default spec/archive/**) as regexes over a forward-slashed path; the sh twin's
+    # archive_alt. Archived working specs are non-normative (constitution 8): no clause, structure or
+    # prose gate reads them, and a clause there is neither declared nor required.
+    param($Cfg)
+    $paths = Get-CfgValue $Cfg 'paths' $null
+    $globs = @(Get-CfgList $paths 'archive')
+    if ($globs.Count -eq 0) { $globs = @('spec/archive/**') }
+    return @($globs | ForEach-Object { ConvertTo-Regex ($_ -replace '\\', '/') })
+}
+
+function Remove-Archived {
+    # A path list minus the archived paths; the sh twin's drop_archived.
+    param([string[]]$Paths, $Cfg)
+    $res = @(Get-ArchiveRegexes $Cfg)
+    return @($Paths | Where-Object { $p = ($_ -replace '\\', '/'); $_ -and -not ($res | Where-Object { $_.IsMatch($p) } | Select-Object -First 1) })
+}
+
+function Get-ClauseRetiredPattern {
+    # clauseRetiredRegex: a lifecycle tombstone that retires the clause declared on its line. Default
+    # [SUPERSEDED|MOVED|REMOVED <date> (lifecycle-states.md); DEPRECATED still needs a test.
+    param($Cfg)
+    return [string](Get-CfgValue $Cfg 'clauseRetiredRegex' '\[(SUPERSEDED|MOVED|REMOVED) [0-9]{4}-[0-9]{2}-[0-9]{2}')
+}
+
+function Get-ClauseDecls {
+    # The clause DECLARATIONS in spec shards; the sh twin's clause_decls. One object per declaration:
+    # st = D (live) | R (retired: its declaring line carries a tombstone), id, file, line.
+    # A line declares the clause-IDs its own anchors name (id= / name= / {#..} / <!-- §..). Failing
+    # that, an anchored or heading line, or a definition line (a list / numbered / bold item led by
+    # the id), declares its FIRST clause-ID. Every other clause-ID is a citation (a table row too:
+    # anchor a table clause).
+    param([string[]]$Files, $Cfg)
+    $pattern = [string](Get-CfgValue $Cfg 'clauseIdRegex' '\b[A-Z]{2,}\.\d+\b')
+    $clauseRe = [regex]$pattern
+    $fullRe = [regex]('^(?:' + $pattern + ')$')
+    $retired = Get-ClauseRetiredPattern $Cfg
+    $retiredRe = if ($retired) { [regex]$retired } else { $null }
+    $anchorRes = @([regex]'(?:id|name)[ \t]*=[ \t]*(?:"([^"]*)"|''([^'']*)'')', [regex]'\{#([^}\s]+)\}', [regex]'<!--[ \t]*§[ \t]*([^ \t]+)')
+    $declLineRe = [regex]'(?:id|name)[ \t]*=[ \t]*(?:"[^"]*"|''[^'']*'')|\{#[^}\s]+\}|<!--[ \t]*§|^[ \t]*#+[ \t]|<[hH][1-6][ \t>]'
+    $leadRe = [regex]'^[ \t]*(?:#+[ \t]+|[-*+][ \t]+|[0-9]+[.)][ \t]+)?[*_]*'
+    $out = New-Object System.Collections.Generic.List[object]
+    foreach ($f in $Files) {
+        $ln = 0
+        foreach ($line in (Read-FileLines $f)) {
+            $ln++
+            $line = $line -replace "`r$", ''
+            $ids = New-Object System.Collections.Generic.List[string]
+            foreach ($re in $anchorRes) {
+                foreach ($m in $re.Matches($line)) {
+                    $v = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
+                    if ($v -and $fullRe.IsMatch($v) -and -not $ids.Contains($v)) { $ids.Add($v) }
+                }
+            }
+            if ($ids.Count -eq 0) {
+                $first = $clauseRe.Match($line)
+                if ($first.Success -and ($declLineRe.IsMatch($line) -or $first.Index -eq $leadRe.Match($line).Length)) { $ids.Add($first.Value) }
+            }
+            if ($ids.Count -eq 0) { continue }
+            $st = if ($retiredRe -and $retiredRe.IsMatch($line)) { 'R' } else { 'D' }
+            foreach ($id in $ids) { $out.Add([pscustomobject]@{ st = $st; id = $id; file = $f; line = $ln }) }
+        }
+    }
+    return $out
+}

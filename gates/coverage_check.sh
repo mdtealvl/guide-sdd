@@ -17,10 +17,17 @@
 #                    are matched by clauseIdRegex). For fast in-loop feedback on a single
 #                    shard/unit; NOT a substitute for the whole-corpus ship check.
 #
+# The clause set is the DECLARED, LIVE clauses (clause_decls in _common.sh): an ID declared by
+# its own anchor or leading a heading / definition line, outside paths.archive (default
+# spec/archive/**, non-normative). An ID merely cited is not a clause (link_check resolves it).
+# A clause whose declaring line carries a tombstone (clauseRetiredRegex: SUPERSEDED / MOVED /
+# REMOVED <date>) is retired: no test may tag it, and a tag that does is dangling.
+# No declaration anywhere: every clause-ID in the spec is a clause, with a NOTE.
+#
 # A clause CB.12 is "covered" when some test/plan file contains the literal tag
 # "<testClauseTag>CB.12" (default tag prefix "@clause:").
 #
-# PASS when clauses == tagged (no orphan clauses, no tags for unknown clauses).
+# PASS when clauses == tagged (no orphan clauses, no tags for unknown or retired clauses).
 # Exit 0 PASS, 1 FAIL, 2 config/usage error.
 #
 # Usage:
@@ -76,7 +83,7 @@ if [ -z "$TEST_GLOBS" ]; then
   TEST_GLOBS=$(read_cfg "$CFG" '.paths.tests' 'tests/**')
 fi
 
-SPEC_FILES=$(expand_globs "$SPEC_GLOB")
+SPEC_FILES=$(expand_globs "$SPEC_GLOB" | drop_archived "$CFG")
 if [ -z "$SPEC_FILES" ]; then
   echo "FAIL $GATE: no spec shards matched $SPEC_GLOB"
   exit 1
@@ -104,14 +111,26 @@ keep_wanted() {
 # Escape the tag prefix for use as a literal ERE prefix.
 TAG_ESC=$(printf '%s' "$TAG_PREFIX" | sed 's/[.[\\*^$()+?{}|]/\\&/g')
 
+# declarations: D|R <TAB> clause-id <TAB> file <TAB> line
+# shellcheck disable=SC2086
+DECLS=$(clause_decls "$CFG" $SPEC_FILES)
+if [ -z "$DECLS" ]; then
+  echo "NOTE $GATE: no clause declarations found (anchor, heading or definition line); treating every clause-ID in the spec as a clause."
+  DECLS=$(printf '%s\n' "$SPEC_FILES" | while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    grep -oE "$CLAUSE_RE" "$f" 2>/dev/null | while IFS= read -r cid; do
+      [ -n "$cid" ] && printf 'D\t%s\t%s\t0\n' "$cid" "$f"
+    done
+  done)
+fi
+# Retired wins: an ID tombstoned anywhere is retired, though a stale copy still declares it live.
+RETIRED_IDS=$(printf '%s\n' "$DECLS" | awk -F'\t' '$1 == "R" { print $2 }' | sort -u | keep_wanted)
+
 # clauses: clause-id <TAB> file   (one line per declaring file)
 # In manifest mode, keep_wanted restricts the clause set to the manifest's clause-IDs.
-CLAUSES=$(printf '%s\n' "$SPEC_FILES" | while IFS= read -r f; do
-  [ -z "$f" ] && continue
-  grep -oE "$CLAUSE_RE" "$f" 2>/dev/null | while IFS= read -r cid; do
-    [ -n "$cid" ] && printf '%s\t%s\n' "$cid" "$f"
-  done
-done | keep_wanted)
+CLAUSES=$(printf '%s\n' "$DECLS" | awk -F'\t' -v r="$RETIRED_IDS" '
+  BEGIN { n = split(r, a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") s[a[i]] = 1 }
+  $1 == "D" && !($2 in s) { print $2 "\t" $3 }' | sort -u | keep_wanted)
 
 if [ "$PLAN" = 1 ]; then
   TAG_FILES=$(expand_globs "$PLAN_GLOB")
@@ -146,11 +165,17 @@ TAGGED_IDS=$(printf '%s\n' "$TAGS"    | awk -F'\t' 'NF{print $1}' | sort -u | se
 
 # Set differences via awk (POSIX sh: no process substitution — dash is /bin/sh on Debian/Ubuntu).
 ORPHANS=$(printf '%s\n' "$CLAUSE_IDS" | awk -v t="$TAGGED_IDS" 'BEGIN { n = split(t, a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") s[a[i]] = 1 } NF && !($0 in s)')
-UNKNOWN=$(printf '%s\n' "$TAGGED_IDS" | awk -v t="$CLAUSE_IDS" 'BEGIN { n = split(t, a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") s[a[i]] = 1 } NF && !($0 in s)')
+DANGLING=$(printf '%s\n' "$TAGGED_IDS" | awk -v t="$CLAUSE_IDS" 'BEGIN { n = split(t, a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") s[a[i]] = 1 } NF && !($0 in s)')
+# A dangling tag names an unknown clause, or a retired one (a tombstone has no behaviour to test).
+RETIRED_TAGS=$(printf '%s\n' "$DANGLING" | awk -v t="$RETIRED_IDS" 'BEGIN { n = split(t, a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") s[a[i]] = 1 } NF && ($0 in s)')
+UNKNOWN=$(printf '%s\n' "$DANGLING" | awk -v t="$RETIRED_IDS" 'BEGIN { n = split(t, a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") s[a[i]] = 1 } NF && !($0 in s)')
 
 N_CLAUSE=$(printf '%s\n' "$CLAUSE_IDS" | sed '/^$/d' | wc -l | tr -d ' ')
+N_RETIRED=$(printf '%s\n' "$RETIRED_IDS" | sed '/^$/d' | grep -c . || true)
 N_ORPHAN=$(printf '%s\n' "$ORPHANS" | sed '/^$/d' | grep -c . || true)
-N_UNKNOWN=$(printf '%s\n' "$UNKNOWN" | sed '/^$/d' | grep -c . || true)
+N_UNKNOWN=$(printf '%s\n' "$DANGLING" | sed '/^$/d' | grep -c . || true)
+RETIRED_NOTE=""
+[ "$N_RETIRED" -gt 0 ] && RETIRED_NOTE="; $N_RETIRED retired"
 
 # A tag on a skipped / focused test covers nothing. The gate cannot prove a test RAN (that is
 # suite_green + the Matrix audit at Stage 7); it can at least name the files carrying skip or
@@ -165,7 +190,7 @@ if [ "$PLAN" = 0 ]; then
 fi
 
 if [ "$N_ORPHAN" -eq 0 ] && [ "$N_UNKNOWN" -eq 0 ]; then
-  echo "PASS $GATE ($WHAT, $SCOPE): $N_CLAUSE clauses, all covered."
+  echo "PASS $GATE ($WHAT, $SCOPE): $N_CLAUSE clauses, all covered$RETIRED_NOTE."
   exit 0
 fi
 
@@ -180,5 +205,9 @@ done
 printf '%s\n' "$UNKNOWN" | sed '/^$/d' | while IFS= read -r cid; do
   WHERE=$(printf '%s\n' "$TAGS" | awk -F'\t' -v c="$cid" '$1==c{print $2}' | sort -u | join_comma)
   echo "  UNKNOWN-CLAUSE $cid  (tagged in $WHERE)"
+done
+printf '%s\n' "$RETIRED_TAGS" | sed '/^$/d' | while IFS= read -r cid; do
+  WHERE=$(printf '%s\n' "$TAGS" | awk -F'\t' -v c="$cid" '$1==c{print $2}' | sort -u | join_comma)
+  echo "  RETIRED-CLAUSE $cid  (tagged in $WHERE; the clause is tombstoned - drop the tag)"
 done
 exit 1

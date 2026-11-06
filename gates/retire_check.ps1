@@ -124,6 +124,9 @@ try {
     $scope = @(Get-GlobSpecs (@(Get-CfgList $paths 'spec') + @(Get-CfgList $cfg 'testGlobs') + @(Get-CfgList $rc 'extraGlobs')))
     if ($scope.Count -eq 0) { Write-Output "PASS ${GateName}: no paths.spec, testGlobs or extraGlobs to check."; exit 0 }
     $scope += @(Get-GlobSpecs (Get-CfgList $rc 'excludeGlobs') -Exclude)
+    # Archived working specs (paths.archive) are history: a retired name there is the record, not a survivor.
+    $arc = @(Get-CfgList $paths 'archive'); if ($arc.Count -eq 0) { $arc = @('spec/archive/**') }
+    $scope += @(Get-GlobSpecs $arc -Exclude)
     $scope += @(Get-GlobSpecs @($rfile) -Exclude)
     $hits = New-Object 'System.Collections.Generic.HashSet[string]'
     foreach ($x in @(& git grep -I --untracked -n -o -w -F -f "$tmp/names" -- @scope 2>$null)) { if ("$x") { [void]$hits.Add(("$x" -replace "`r$", '')) } }

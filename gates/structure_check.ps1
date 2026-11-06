@@ -81,7 +81,7 @@ if ($Frozen) {
     if ($LASTEXITCODE -ne 0) { Write-Output "FAIL ${GateName}: base '$base' ($baseSrc) is not an ancestor of HEAD."; exit 2 }
     # NB: not `$changed` - that is the script's [string] -Changed parameter (names are case-insensitive)
     # and assigning an array to it would coerce the paths into one space-joined string.
-    $diffs = Get-ChangedPaths $baseSha 'ACMD'
+    $diffs = @(Remove-Archived (Get-ChangedPaths $baseSha 'ACMD') $cfg)
     $res = @(); foreach ($g in $globs) { if ($g) { $res += ,(ConvertTo-Regex ($g -replace '\\', '/')) } }
     $v = New-Object System.Collections.Generic.List[string]
     foreach ($p in $diffs) { foreach ($re in $res) { if ($re.IsMatch($p)) { $v.Add($p); break } } }
@@ -97,7 +97,8 @@ if ($Frozen) {
 
 # ---------------------------------------------------------------------------------------------------
 # Scope: structure shards (all, or changed vs -Changed base).
-$shards = @(Expand-Globs $globs)
+# Archived transient deltas (paths.archive) are history: never traced against the code.
+$shards = @(Remove-Archived (Expand-Globs $globs) $cfg)
 if ($Changed) {
     git rev-parse --verify --quiet "$Changed^{commit}" 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { Write-Output "FAIL ${GateName}: --changed base '$Changed' does not resolve."; exit 2 }

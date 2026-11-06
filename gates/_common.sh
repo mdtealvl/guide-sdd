@@ -253,3 +253,87 @@ fill_tests() {
   done
   printf '%s' "$_o"
 }
+
+# archive_alt <config> — paths.archive (default spec/archive/**) as one ERE alternation over a
+# forward-slashed path. Archived working specs are non-normative (constitution 8): no clause,
+# structure or prose gate reads them, and a clause there is neither declared nor required.
+archive_alt() {
+  _arc=$(cfg_list "$1" '.paths.archive')
+  [ -n "$_arc" ] || _arc='spec/archive/**'
+  printf '%s\n' "$_arc" | while IFS= read -r _g; do glob_to_regex "$_g"; done | paste -sd '|' -
+}
+
+# drop_archived <config> — a path list on stdin minus the archived paths.
+drop_archived() {
+  _alt=$(archive_alt "$1")
+  if [ -n "$_alt" ]; then grep -v -E "$_alt" || true; else cat; fi
+}
+
+# clause_retired_re <config> — clauseRetiredRegex (awk ERE): a lifecycle tombstone that retires the
+# clause declared on its line. Default: [SUPERSEDED|MOVED|REMOVED <date> (lifecycle-states.md);
+# DEPRECATED is not retired - the behaviour still exists, so it still needs a test.
+clause_retired_re() {
+  to_awk_ere "$(read_cfg "$1" '.clauseRetiredRegex' '\[(SUPERSEDED|MOVED|REMOVED) [0-9]{4}-[0-9]{2}-[0-9]{2}')"
+}
+
+# clause_decls <config> <file>... — the clause DECLARATIONS in spec shards, one per line:
+#   D<TAB>id<TAB>file<TAB>line   a live clause
+#   R<TAB>id<TAB>file<TAB>line   a retired one (its declaring line carries a tombstone)
+# A line declares the clause-IDs its own anchors name (id= / name= / {#..} / <!-- §..). Failing
+# that, an anchored or heading line, or a definition line (a list / numbered / bold item led by
+# the id), declares its FIRST clause-ID. Every other clause-ID is a citation (a table row too:
+# anchor a table clause).
+clause_decls() {
+  _cfg=$1; shift
+  [ $# -gt 0 ] || return 0
+  _raw=$(read_cfg "$_cfg" '.clauseIdRegex' '\b[A-Z]{2,}\.\d+\b')
+  CD_CLAUSE=$(to_awk_ere "$_raw") CD_WB=$(had_word_boundary "$_raw") CD_RETIRED=$(clause_retired_re "$_cfg") \
+  awk -v SQ="'" '
+  function isword(c) { return (c ~ /[A-Za-z0-9_]/) }
+  # wmatch: next match of re in s from 1-based off, honouring \b when wb == 1 (awk lacks it).
+  function wmatch(s, re, off,   tail, base, ms, me, before, after) {
+    base = off
+    while (1) {
+      tail = substr(s, base)
+      if (!match(tail, re)) { WSTART = 0; WLEN = 0; return 0 }
+      ms = base + RSTART - 1; me = ms + RLENGTH - 1
+      if (wb != 1) { WSTART = ms; WLEN = RLENGTH; return WSTART }
+      before = (ms > 1) ? substr(s, ms - 1, 1) : ""
+      after  = (me < length(s)) ? substr(s, me + 1, 1) : ""
+      if ((before == "" || !isword(before)) && (after == "" || !isword(after))) { WSTART = ms; WLEN = RLENGTH; return WSTART }
+      base = ms + 1
+      if (base > length(s)) { WSTART = 0; WLEN = 0; return 0 }
+    }
+  }
+  function add(v) { if (v != "" && v ~ full && !(v in got)) { got[v] = 1; ord[++n] = v } }
+  BEGIN {
+    clause = ENVIRON["CD_CLAUSE"]; wb = ENVIRON["CD_WB"]; retired = ENVIRON["CD_RETIRED"]
+    full = "^(" clause ")$"
+    idname_re = "(id|name)[ \t]*=[ \t]*(\"[^\"]*\"|" SQ "[^" SQ "]*" SQ ")"
+    lead_re = "^[ \t]*(#+[ \t]+|[-*+][ \t]+|[0-9]+[.)][ \t]+)?[*_]*"
+  }
+  {
+    line = $0; sub(/\r$/, "", line); n = 0; split("", got)
+    rest = line
+    while (match(rest, idname_re)) {
+      v = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+      sub("^(id|name)[ \t]*=[ \t]*", "", v); add(substr(v, 2, length(v) - 2))
+    }
+    rest = line
+    while (match(rest, /\{#[^} \t]+\}/)) { add(substr(rest, RSTART + 2, RLENGTH - 3)); rest = substr(rest, RSTART + RLENGTH) }
+    rest = line
+    while (match(rest, /<!--[ \t]*§[ \t]*[^ \t]+/)) {
+      v = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+      sub(/^<!--[ \t]*§[ \t]*/, "", v); add(v)
+    }
+    if (n == 0 && wmatch(line, clause, 1) > 0) {
+      first = substr(line, WSTART, WLEN)
+      decl = (line ~ idname_re) || (line ~ /\{#[^} \t]+\}/) || (line ~ /<!--[ \t]*§/) || (line ~ /^[ \t]*#+[ \t]/) || (line ~ /<[hH][1-6][ \t>]/)
+      if (!decl) { match(line, lead_re); decl = (WSTART == RLENGTH + 1) }
+      if (decl) add(first)
+    }
+    if (n == 0) next
+    st = (retired != "" && line ~ retired) ? "R" : "D"
+    for (i = 1; i <= n; i++) print st "\t" ord[i] "\t" FILENAME "\t" FNR
+  }' "$@"
+}

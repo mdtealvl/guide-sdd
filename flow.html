@@ -165,7 +165,7 @@ table.matrix { border-collapse: separate; border-spacing: 6px; width: 100%; min-
 
 <div class="wrap">
   <header>
-    <div class="eyebrow"><a class="home" href="welcome.html">GUIDE SDD</a> v1.18.0 &middot; flow schematic</div>
+    <div class="eyebrow"><a class="home" href="welcome.html">GUIDE SDD</a> v1.19.0 &middot; flow schematic</div>
     <h1>How work flows through GUIDE</h1>
     <p class="lede">Pick a configuration and watch one changelog item travel from the PM's request to a merged ship-SHA. Columns are stages, rows are who holds the work, and the pills under each stage are the gates that close it.</p>
   </header>
@@ -258,7 +258,7 @@ table.matrix { border-collapse: separate; border-spacing: 6px; width: 100%; min-
     { id: "n-6", col: "6", lane: "eng", t: "Implement", s: "tests frozen" },
     { id: "n-7", col: "7", lane: "orch", t: "Gate bank", s: "run_all --pre-fold" },
     { id: "n-7v", col: "7", lane: "val", t: "Validation", s: "fresh, 4 lenses" },
-    { id: "n-ship", col: "ship", lane: "orch", t: "Fold + merge", s: "pins, ship-SHA" }
+    { id: "n-ship", col: "ship", lane: "orch", t: "Fold + merge", s: "fold commit, ship-SHA" }
   ];
   var PM_MARKS = [
     { id: "pm-in", col: "in", t: "request" },
@@ -516,7 +516,7 @@ table.matrix { border-collapse: separate; border-spacing: 6px; width: 100%; min-
       ev: ["validated: accept"] });
     S.push({ col: "ship", lane: "orch", node: "n-ship", tag: "Ship", gates: "ship", bank: "post", merge: par,
       title: "Fold, re-run, merge",
-      text: "Changed clauses fold into the canonical spec with provenance pins. The full bank runs again and fold_check resolves every pin " +
+      text: "Changed clauses fold into the canonical spec as terse current state, in a commit of their own that names the unit. The full bank runs again and fold_check resolves that unit " +
         (c.mode === "A" ? "against the tracker. " : "against backlog/ files. ") +
         (par ? "The Orchestrator merges the lanes one at a time." : "The Orchestrator owns the single, serialized merge."),
       ev: ["ship-SHA a41e0d9"] });
@@ -541,7 +541,7 @@ table.matrix { border-collapse: separate; border-spacing: 6px; width: 100%; min-
       r("seam_conformance", c.rules === "on" ? pass("incl. a command rule") : skip("no concrete script"), c.rules === "on" ? pass() : skip("not copied")),
       r("qa_import_ban", c.rules === "on" ? pass() : skip("no concrete script"), c.rules === "on" ? pass() : skip("not copied")),
       r("mutation_check", c.mutation === "on" ? pass("score 82 ≥ 75") : skip("not configured"), c.mutation === "on" ? pass() : skip("not configured")),
-      r("fold_check", skip("pins land at the fold"), pass(c.mode === "A" ? "resolves via tracker" : "resolves via backlog/"))
+      r("fold_check", skip("no fold commit yet"), pass(c.mode === "A" ? "resolves via tracker" : "resolves via backlog/"))
     ];
   }
   var bankBody = document.querySelector("#bank tbody");

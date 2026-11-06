@@ -5,13 +5,17 @@
 # pure set operation: collect the anchor set (declared anchors UNION clause-IDs) across
 # all shards, then assert every internal cross-ref points into it. Skips http/mailto.
 #
-# A clause-ID is DECLARED only when it appears on an anchored line (id=, name=, {#..},
-# <!-- §..) or a heading / bold-or-list definition line; bare prose occurrences are
-# citations that must resolve. SAFETY FALLBACK: if nothing is anchored, treat all
-# clause-IDs as declared and print a NOTE.
+# A clause-ID is DECLARED only by its own anchor (id=, name=, {#..}, <!-- §..), or as the first
+# clause-ID of an anchored / heading / list-or-bold definition line (clause_decls, _common.sh).
+# Every other occurrence - a clause body citing another clause included - is a citation that
+# must resolve to a declaration. A retired clause (tombstone at its anchor) still resolves; a live
+# line citing one is WARNed. SAFETY FALLBACK: if nothing is declared, treat all clause-IDs as
+# declared and print a NOTE.
 #
-# linkCheck.skipGlobs (optional): project-root globs for repo files that are not shards. A relative
-# href whose file part, resolved against the linking shard's directory, matches one is not checked.
+# paths.archive (default spec/archive/**) is non-normative: its shards are not read, and an href
+# into it is not checked. linkCheck.skipGlobs (optional): project-root globs for repo files that are
+# not shards. A relative href whose file part, resolved against the linking shard's directory,
+# matches one is not checked.
 #
 # Exit 0 PASS, 1 FAIL, 2 config error.
 # Usage:  sh gates/link_check.sh [--config gates/gates.config.json]
@@ -41,14 +45,19 @@ CLAUSE_WB=$(had_word_boundary "$CLAUSE_RAW") # 1 if \b boundaries must be enforc
 SPEC_GLOB=$(read_cfg "$CFG" '.paths.spec' 'spec/**/*.body.md')
 SKIP_GLOBS=$(jq -r '(.linkCheck.skipGlobs // []) | if type=="array" then .[] else . end' "$CFG" 2>/dev/null)
 # Passed through the environment: awk -v would read the regex's backslashes as escapes.
-LC_SKIP_RE=$(printf '%s\n' "$SKIP_GLOBS" | sed '/^$/d' | while IFS= read -r g; do glob_to_regex "$g"; done | paste -sd '|' -)
+LC_SKIP_RE=$( { printf '%s\n' "$SKIP_GLOBS" | sed '/^$/d' | while IFS= read -r g; do glob_to_regex "$g"; done; archive_alt "$CFG"; } | sed '/^$/d' | paste -sd '|' -)
 export LC_SKIP_RE
 
-SHARDS=$(expand_globs "$SPEC_GLOB")
+SHARDS=$(expand_globs "$SPEC_GLOB" | drop_archived "$CFG")
 if [ -z "$SHARDS" ]; then
   echo "FAIL $GATE: no spec shards matched $SPEC_GLOB"
   exit 1
 fi
+
+DECL_FILE=$(mktemp 2>/dev/null || mktemp -t link_check)
+trap 'rm -f "$DECL_FILE"' EXIT
+# shellcheck disable=SC2086
+clause_decls "$CFG" $SHARDS > "$DECL_FILE"
 
 N_SHARDS=$(printf '%s\n' "$SHARDS" | sed '/^$/d' | wc -l | tr -d ' ')
 
@@ -60,7 +69,7 @@ US=$(printf '\037')   # unit separator for structured awk output
 # Shards are passed as file args so FILENAME gives the source path per line.
 # SQ is the single-quote char, passed in via -v SQ=\' so the awk program body needs
 # no embedded single quotes; quote-bearing regexes are built dynamically from SQ.
-RESULT=$(awk -v clause="$CLAUSE_RE" -v wb="$CLAUSE_WB" -v US="$US" -v SQ=\' '
+RESULT=$(awk -v clause="$CLAUSE_RE" -v wb="$CLAUSE_WB" -v US="$US" -v SQ=\' -v declfile="$DECL_FILE" '
 function basename(p,   n, a) { n = split(p, a, "/"); return a[n] }
 
 # resolve(src, fp): fp relative to the directory of shard path src (a leading / is the project
@@ -121,6 +130,14 @@ BEGIN {
   idname_re = "(id|name)[ \t]*=[ \t]*" q
   href_re   = "href[ \t]*=[ \t]*" q
   skip_re   = ENVIRON["LC_SKIP_RE"]
+  # Declarations (clause_decls): D|R <TAB> id <TAB> file <TAB> line.
+  while ((getline dl < declfile) > 0) {
+    split(dl, da, "\t")
+    declared[da[2]] = 1
+    if (da[1] == "R") { retired[da[2]] = 1; retline[da[3] SUBSEP da[4]] = 1 }
+    linedecl[da[3] SUBSEP da[4] SUBSEP da[2]] = 1
+  }
+  close(declfile)
 }
 
 {
@@ -156,18 +173,10 @@ BEGIN {
     rest = substr(rest, RSTART + RLENGTH)
   }
 
-  # is this an anchored line? (any of the 4 families present)
-  is_anchored = (line ~ idname_re) ||
-                (line ~ /\{#[^} \t]+\}/) ||
-                (line ~ /<!--[ \t]*§[ \t]*[^ \t]+/)
-  is_heading = (line ~ /^[ \t]*#{1,6}[ \t]/)
-  is_defn    = (line ~ ("^[ \t]*[-*]?[ \t]*[*]*" clause))
-
-  # clause-IDs on this line
+  # clause-IDs on this line: each is a citation (its own declaration resolves trivially)
   delete lc
   collect(line, clause, lc)
-  for (c in lc) { anchors[c] = 1; pershard[name SUBSEP c] = 1; cites[++ncite] = name SUBSEP c }
-  if (is_anchored || is_heading || is_defn) for (c in lc) declared[c] = 1
+  for (c in lc) { anchors[c] = 1; pershard[name SUBSEP c] = 1; cites[++ncite] = name SUBSEP c SUBSEP FILENAME SUBSEP FNR }
 
   # ---- hrefs on this line (2 families), in encounter order ----
   # Markdown ](target)   target = run of non-) non-space
@@ -225,6 +234,10 @@ END {
       split(cites[i], a, SUBSEP); if (a[1] != s) continue
       cid = a[2]
       if (!(cid in declared)) print "BROKEN" US s US cid US "cited clause-ID not declared (no anchored declaration found)"
+      else if ((cid in retired) && !((a[3] SUBSEP a[4] SUBSEP cid) in linedecl) && !((a[3] SUBSEP a[4]) in retline) && !((s SUBSEP cid) in warned)) {
+        warned[s SUBSEP cid] = 1
+        print "RETIRED" US s US cid
+      }
     }
   }
 }
@@ -233,6 +246,12 @@ END {
 if printf '%s\n' "$RESULT" | grep -q '^NOTE$'; then
   echo "NOTE $GATE: no anchored clause declarations found; treating all clause-IDs as declared."
 fi
+
+printf '%s\n' "$RESULT" | grep '^RETIRED' | while IFS= read -r row; do
+  src=$(printf '%s' "$row" | awk -F"$US" '{print $2}')
+  cid=$(printf '%s' "$row" | awk -F"$US" '{print $3}')
+  echo "WARN $GATE: $src cites retired clause $cid - point it at the replacement or drop the reference."
+done
 
 BROKEN=$(printf '%s\n' "$RESULT" | grep '^BROKEN' || true)
 N_BROKEN=$(printf '%s\n' "$BROKEN" | sed '/^$/d' | grep -c . || true)

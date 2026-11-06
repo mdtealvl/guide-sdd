@@ -176,8 +176,8 @@ mkdir -p backlog                            # SKIP in Mode A (the tracker is the
    - `mutation.cmd` — optional (`#TOOL-8`): the mutation tool, scoped to the diff with `{base}`. Unset,
      the bank says "not configured" and test strength stays unmeasured.
    - `unitIdRegex` — the changelog unit-id regex (from project-details `#CL-2`).
-   - `foldCheck.backlogRoot` / `foldCheck.resolveCmd` — how `fold_check` resolves a pin's
-     `<unit-id>` (Mode B: a `<unit-id>*` file, or a heading naming it, under `backlogRoot`; an existing
+   - `foldCheck.backlogRoot` / `foldCheck.resolveCmd` — how `fold_check` resolves the `<unit-id>` a
+     fold commit's message names (Mode B: a `<unit-id>*` file, or a heading naming it, under `backlogRoot`; an existing
      single-file backlog works by pointing `backlogRoot` at the file). The fold step is otherwise changelog-mode-blind, so switching modes later touches
      `foldCheck` + Project Details §4 only.
 2. For each project-specific gate you want enforced, copy the concrete script **for your OS** (so
@@ -255,7 +255,8 @@ sh gates/run_all.sh HEAD   # generic gates in order; pass a RESOLVING base (real
 ```
 
 - `run_all` skips absent project gates, and skips `fold_check` only under `-PreFold` / `--pre-fold`;
-  here the full bank runs, and the demo has no pins, so expect it clean over the demo corpus.
+  here the full bank runs, and the demo has no spec commit past the base, so expect it clean over the
+  demo corpus.
 - It exits 0 on the clean demo tree, nonzero if any gate fails. Remove the demo files when done.
 - If a gate errors on paths/regex (not a real PASS/FAIL), fix `gates.config.json` — never edit a
   generic gate body; they are spine and must stay stack-agnostic.

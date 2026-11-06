@@ -77,6 +77,29 @@ names "link_check (skipGlobs)" "'../../notes/Z.md' - no such shard"
 case "$LAST_OUT" in *docs/*) echo "FAIL  link_check: checked a link under linkCheck.skipGlobs"; fails=$((fails+1));; esac
 twin "link_check (skipGlobs)" "$LAST_OUT" "$LAST_RC" gates/link_check.ps1 -Config lk.smoke.json
 rm -rf spec/lk lk.smoke.json
+# link_check (#23): an ID cited in a clause body is a citation, not a declaration.
+printf -- '- **LNK.1** - When x, the system shall y per LNK.9. {#LNK.1}\n' > spec/cite.body.md
+expect 1 "link_check FAIL: a clause cites an undeclared clause" sh gates/link_check.sh --config $CFG
+names "link_check (cited in body)" "'LNK.9' - cited clause-ID not declared"
+twin "link_check (cited in body)" "$LAST_OUT" "$LAST_RC" gates/link_check.ps1 -Config $CFG
+rm -f spec/cite.body.md
+# coverage_check / link_check (#24): a tombstoned clause needs no test, a tag on it is dangling, a live
+# clause citing it is WARNed; spec/archive/ (paths.archive default) is not read at all.
+printf -- '- **DEMO.7** - [REMOVED 2026-11-04 - never assigned] {#DEMO.7}\n- **DEMO.8** - When x, the system shall y, replacing DEMO.7. {#DEMO.8}\n' > spec/ret.body.md
+printf '// @clause:DEMO.8\nok();\n' > tests/ret.smoke.test
+mkdir -p spec/archive
+printf -- '- **DEMO.7** - When x, the system shall z. {#DEMO.7}\n- **DEMO.9** - When x, the system shall w per DEMO.99. {#DEMO.9}\n' > spec/archive/old.body.md
+expect 0 "coverage_check PASS: tombstone + archived copy need no test" sh gates/coverage_check.sh --config $CFG
+names "coverage_check (tombstone)" "all covered; 1 retired"
+twin "coverage_check (tombstone)" "$LAST_OUT" "$LAST_RC" gates/coverage_check.ps1 -Config $CFG
+expect 0 "link_check PASS: archive unread; citing a retired clause WARNs" sh gates/link_check.sh --config $CFG
+names "link_check (retired cite)" "WARN link_check: ret.body.md cites retired clause DEMO.7"
+twin "link_check (retired cite)" "$LAST_OUT" "$LAST_RC" gates/link_check.ps1 -Config $CFG
+printf '// @clause:DEMO.7\nok();\n' > tests/ret2.smoke.test
+expect 1 "coverage_check FAIL: a test tags a retired clause" sh gates/coverage_check.sh --config $CFG
+names "coverage_check (retired tag)" "RETIRED-CLAUSE DEMO.7  (tagged in tests/ret2.smoke.test"
+twin "coverage_check (retired tag)" "$LAST_OUT" "$LAST_RC" gates/coverage_check.ps1 -Config $CFG
+rm -rf spec/ret.body.md spec/archive tests/ret.smoke.test tests/ret2.smoke.test
 expect 0 "prose_check PASS"     sh gates/prose_check.sh --config $CFG --all
 twin "prose_check" "$LAST_OUT" "$LAST_RC" gates/prose_check.ps1 -Config $CFG -All
 expect 0 "test_edit_ban PASS (HEAD, warns moving ref)" sh gates/test_edit_ban.sh HEAD $CFG
@@ -230,34 +253,51 @@ expect 0 "token_ledger report with | in cells" sh gates/token_ledger.sh report -
 twin "token_ledger (report pipes)" "$LAST_OUT" "$LAST_RC" gates/token_ledger.ps1 report -Plan $LP -Config $CFG
 rm -f $LP spec/working/pipes.twin.md
 
-# fold_check (#10): a clause is its definition span. A pin at the end of a multi-line HTML clause
-# covers an edit to its first line; a clause-id cited in prose is not a clause; an unchanged clause
-# needs no pin; a Mode B backlog resolves a unit by a heading inside a file, or backlogRoot names
-# one file. Fixture commits are reset away afterwards.
+# fold_check (#17): every commit since the base that changes a live spec shard changes nothing
+# outside the spec home, names a unit-id that resolves, and adds no provenance pin; no spec edit is
+# left uncommitted. A legacy pin already in the shard is not flagged; code commits are not judged.
+# Mode B resolves a unit by a heading inside one backlog file, or under a backlogRoot directory.
+# Fixture commits are reset away afterwards.
 FB=$(git rev-parse HEAD)
+echo fc.smoke.json >> .git/info/exclude   # the gate config is not part of any fixture commit
 jq '.paths.spec = "spec/**/*.body.html" | .unitIdRegex = "\\bBL-\\d+-\\d+\\b" | .foldCheck.backlogRoot = "docs/backlog.md"' $CFG > fc.smoke.json
-mkdir -p spec/fold docs
-printf '<ul>\n<li id="DISC.3"><strong>DISC.3</strong> - The system shall log a lock.</li>\n<li id="DISC.4"><strong>DISC.4</strong> - Content of a locked thing is never sent,\n  not its page or record; see DISC.3 and EPI.3.\n  <em>(§DISC per BL-20261006-06, 2026-10-09)</em></li>\n</ul>\n' > spec/fold/a.body.html
+mkdir -p spec/fold docs src
+printf '<ul>\n<li id="DISC.3"><strong>DISC.3</strong> - The system shall log a lock.</li>\n<li id="DISC.4"><strong>DISC.4</strong> - Content of a locked thing is never sent,\n  not its page or record; see DISC.3.\n  <em>(§DISC per BL-20261006-06, 2026-10-09)</em></li>\n</ul>\n' > spec/fold/a.body.html
 printf '# Backlog\n\n## BL-20261006-06 lock content\nbody\n' > docs/backlog.md
 git add -A >/dev/null && git commit -q -m "fold fixture"
 FB2=$(git rev-parse HEAD)
-sed -i 's/is never sent,/is never sent to a browser,/' spec/fold/a.body.html && git commit -q -am "edit DISC.4 line 1"
-expect 0 "fold_check PASS: pin at the end of a multi-line clause, single-file backlog" sh gates/fold_check.sh --config fc.smoke.json --base $FB2
-twin "fold_check (multi-line)" "$LAST_OUT" "$LAST_RC" gates/fold_check.ps1 -Config fc.smoke.json -Base $FB2
+printf 'code\n' > src/lock.txt && git add -A >/dev/null && git commit -q -m "feat(BL-20261006-06): lock"
+sed -i 's/is never sent,/is never sent to a browser,/' spec/fold/a.body.html && git commit -q -am "fold BL-20261006-06: DISC.4 names the browser"
+expect 0 "fold_check PASS: spec commit by itself, unit in a single-file backlog" sh gates/fold_check.sh --config fc.smoke.json --base $FB2
+names "fold_check (by itself)" "1 spec commit(s)"
+twin "fold_check (by itself)" "$LAST_OUT" "$LAST_RC" gates/fold_check.ps1 -Config fc.smoke.json -Base $FB2
 jq '.foldCheck.backlogRoot = "docs"' fc.smoke.json > "$WORK/fc" && cp "$WORK/fc" fc.smoke.json
 expect 0 "fold_check PASS: unit resolves by a heading under backlogRoot/" sh gates/fold_check.sh --config fc.smoke.json --base $FB2
 twin "fold_check (heading in dir)" "$LAST_OUT" "$LAST_RC" gates/fold_check.ps1 -Config fc.smoke.json -Base $FB2
-sed -i 's/log a lock/log every lock/' spec/fold/a.body.html && git commit -q -am "edit DISC.3"
-expect 1 "fold_check FAIL: changed clause without a pin" sh gates/fold_check.sh --config fc.smoke.json --base $FB2
-names "fold_check (unpinned)" "UNPINNED DISC.3"
-case "$LAST_OUT" in *EPI.3*|*DISC.4*) echo "FAIL  fold_check: flagged a cross-reference or a pinned clause"; fails=$((fails+1));; esac
-twin "fold_check (unpinned)" "$LAST_OUT" "$LAST_RC" gates/fold_check.ps1 -Config fc.smoke.json -Base $FB2
+sed -i 's/log a lock/log every lock/' spec/fold/a.body.html && printf 'more\n' >> src/lock.txt && git commit -q -am "fold BL-20261006-06: DISC.3 every lock"
+expect 1 "fold_check FAIL: spec change committed with code" sh gates/fold_check.sh --config fc.smoke.json --base $FB2
+names "fold_check (mixed)" "also changes src/lock.txt - commit the spec change by itself"
+twin "fold_check (mixed)" "$LAST_OUT" "$LAST_RC" gates/fold_check.ps1 -Config fc.smoke.json -Base $FB2
 git reset -q --hard HEAD~1
-sed -i 's/BL-20261006-06/BL-20261006-99/' spec/fold/a.body.html && git commit -q -am "unknown unit"
+sed -i 's/log a lock/log every lock/' spec/fold/a.body.html && git commit -q -am "edit DISC.3"
+expect 1 "fold_check FAIL: spec commit names no unit" sh gates/fold_check.sh --config fc.smoke.json --base $FB2
+names "fold_check (no unit)" "the message names no unit-id"
+twin "fold_check (no unit)" "$LAST_OUT" "$LAST_RC" gates/fold_check.ps1 -Config fc.smoke.json -Base $FB2
+git commit -q --amend -m "fold BL-20261006-99: DISC.3 every lock"
 expect 1 "fold_check FAIL: unit with no backlog entry says why" sh gates/fold_check.sh --config fc.smoke.json --base $FB2
-names "fold_check (unresolved)" "UNRESOLVED-UNIT BL-20261006-99  (no heading or anchor naming it in docs/backlog.md)"
+names "fold_check (unresolved)" "BL-20261006-99 (no docs/BL-20261006-99* file and no heading or anchor naming it under docs/)"
 twin "fold_check (unresolved)" "$LAST_OUT" "$LAST_RC" gates/fold_check.ps1 -Config fc.smoke.json -Base $FB2
-git reset -q --hard "$FB"; rm -f fc.smoke.json
+git reset -q --hard HEAD~1
+sed -i 's/log a lock\./log a lock. (§DISC per BL-20261006-06, 2026-11-06)/' spec/fold/a.body.html && git commit -q -am "fold BL-20261006-06: pin DISC.3"
+expect 1 "fold_check FAIL: an added line carries a provenance pin" sh gates/fold_check.sh --config fc.smoke.json --base $FB2
+names "fold_check (provenance)" "spec/fold/a.body.html adds a provenance pin"
+twin "fold_check (provenance)" "$LAST_OUT" "$LAST_RC" gates/fold_check.ps1 -Config fc.smoke.json -Base $FB2
+git reset -q --hard HEAD~1
+sed -i 's/log a lock/log each lock/' spec/fold/a.body.html
+expect 1 "fold_check FAIL: an uncommitted spec edit" sh gates/fold_check.sh --config fc.smoke.json --base $FB2
+names "fold_check (uncommitted)" "UNCOMMITTED spec/fold/a.body.html"
+twin "fold_check (uncommitted)" "$LAST_OUT" "$LAST_RC" gates/fold_check.ps1 -Config fc.smoke.json -Base $FB2
+git reset -q --hard "$FB"; rm -rf fc.smoke.json src/lock.txt
 
 # board_check (#12): the stage board and the Mode B backlog agree. Unset = not configured; a directory
 # backlog (shipped: line) and a single-file backlog (rows + closed file) each catch every drift kind.

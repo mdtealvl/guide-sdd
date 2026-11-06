@@ -28,7 +28,7 @@ clone with no project runtime.
 
 - **The bank certifies bookkeeping hygiene + traceability, NOT correctness.** It is a
   **drift-catcher, not an oracle.**
-- Each gate proves a cheap structural fact — a clause has a test *tag*, a pin *resolves*, a seam
+- Each gate proves a cheap structural fact — a clause has a test *tag*, a fold commit's unit *resolves*, a seam
   *pattern* holds — never that the test or code is right.
 - **Correctness is the human / fresh-Validation layer's job** (Stage 7).
 - **Green is necessary, not sufficient:** a fully green bank can still ship a wrong system.
@@ -50,14 +50,14 @@ clone with no project runtime.
 
 | Gate | Files (Win / *nix) | Kind | Proves | Closes stage |
 |---|---|---|---|---|
-| coverage_check | `coverage_check.ps1` / `.sh` | generic | every behavioural clause-ID → ≥1 test-ID (both directions). **Whole-corpus by default** (ship invariant); **`--manifest` for per-unit** in-loop runs | 4 (`--plan`), 5 |
+| coverage_check | `coverage_check.ps1` / `.sh` | generic | every declared, live clause-ID → ≥1 test-ID (both directions). A retired clause (`clauseRetiredRegex` tombstone at its anchor) needs no test, and a tag on one is dangling; `paths.archive` is not read. **Whole-corpus by default** (ship invariant); **`--manifest` for per-unit** in-loop runs | 4 (`--plan`), 5 |
 | test_edit_ban | `test_edit_ban.ps1` / `.sh` | generic | no test file, snapshot, test-runner config, gate script or gate config differs from the **QA-frozen SHA** — working tree incl. untracked, renames not collapsed; base must be an ancestor of HEAD (QA⊥Engineer, structurally) | 6, 7 |
 | freeze | `freeze.ps1` / `.sh` | generic (helper) | records the QA-frozen SHA in `gates/.frozen` at Stage 5 exit and prints the `frozen:` line for the item; refuses a dirty tree | 5 |
 | structure_check | `structure_check.ps1` / `.sh` | generic | the PM-approved **member-level structure diagram** holds: `--plan` every structure shard is member-level; `--frozen` no structure shard differs from the **QA-frozen SHA** (deviation guard; persona pre-fold pass); default every diagram class/member resolves under `paths.code` and a `Removed` class is absent (forward trace, every pass) | 3 / 4b (`--plan`), 6 (`--frozen`), 7 |
 | token_ledger | `token_ledger.ps1` / `.sh` | generic (helper) | the Stage-4b read ledger: `add` appends a hash-stamped row with its token estimate, `verify` names STALE rows (exit 1), `report` prints the `tokens:` lines | 4b, every slice end, 7 |
-| link_check | `link_check.ps1` / `.sh` | generic | every spec cross-ref resolves to a real anchor/shard; links to repo files under `linkCheck.skipGlobs` are not checked | 3, 7 |
+| link_check | `link_check.ps1` / `.sh` | generic | every spec cross-ref resolves to a real anchor/shard, and every clause-ID cited (a clause body included) to a declaration — only an ID's own anchor, or the first ID of a heading / definition line, declares it. Citing a retired clause WARNs. Links to repo files under `linkCheck.skipGlobs` or `paths.archive` are not checked | 3, 7 |
 | prose_check | `prose_check.ps1` / `.sh` | generic | spec shards are terse and structured (SDD-PROP-09): paragraph-word share + longest paragraph, **changed shards vs base** by default (`-All` / `--all` for the corpus); `proseCheck.mode` warn / strict / off | 3, 7 |
-| fold_check | `fold_check.ps1` / `.sh` | generic | every clause changed this ship carries a resolving provenance pin. A clause is its definition span (anchor or leading id to the next one); one pin anywhere in it counts, and ids cited in prose are not clauses. CI runs **`--strict`** | 7 |
+| fold_check | `fold_check.ps1` / `.sh` | generic | the fold is committed by itself: every non-merge commit since the base that changes a live spec shard touches only the spec home (spec, archive, structure shards, build plan, backlog, `foldCheck.allowGlobs`), names a `unitIdRegex` unit that resolves, and adds no `per <unit-id>, YYYY-MM-DD` pin; no live spec shard is left uncommitted. No git = exit 2. CI runs **`--strict`** | 7 |
 | static_check | `static_check.ps1` / `.sh` | generic | the project's linter / type checker / format check (`checkCmd`) passes, or its finding count stays at or under `staticCheck.baseline` (the brownfield ratchet); **`checkCmd` is mandatory** (unset = exit 2; `"none"` opts out on the record) | 6, 7 |
 | suite_green | `suiteCmd` wrapper | generic | the project suite exits 0; **`suiteCmd` is mandatory** (unset = exit 2, never a skip) | 6, 7 |
 | board_check | `board_check.ps1` / `.sh` | generic, **optional** | the stage board (`board.file`) and the Mode B backlog agree: no board item missing from the backlog, open but shipped, or done but still open; `--ship <KEY>` also requires KEY done on the board and closed in the backlog; unset = "not configured" (`board/README.md`) | 7 |
@@ -204,7 +204,7 @@ contract. Run the Windows (`pwsh …`) **or** the Linux–macOS (`sh …`) form,
 
   **fold_check — `--strict` in CI.**
   - When a configured resolver (`foldCheck.resolveCmd`) **errors or returns non-zero** (e.g. offline CI),
-    default fold_check degrades to "syntactically valid pin + NOTE" and PASSES — fail-open on unit-id
+    default fold_check degrades to "syntactically valid unit-id + NOTE" and PASSES — fail-open on unit-id
     resolution, for local/offline convenience.
   - `-Strict` / `--strict` turns that degrade into a **FAIL** (exit 1). **CI must run it** (directly or
     via `run_all … --strict` / `-Strict`), so a broken or unreachable resolver cannot pass open.
@@ -234,9 +234,10 @@ contract. Run the Windows (`pwsh …`) **or** the Linux–macOS (`sh …`) form,
   - `-Mechanical` / `--mechanical` skips `test_edit_ban` (no QA/Engineer split: a single author writes
     tests + code).
   - `-Strict` / `--strict` forwards to `fold_check` and `prose_check` (above). **CI should pass it.**
-  - `-PreFold` / `--pre-fold` skips `fold_check` and its post-fold suite re-run (the pins do not exist
-    until the fold). **Stage-7 two-pass pattern:** a pre-fold pass, the fold, then a full authoritative
-    pass (no flag) so `fold_check` sees the pins and the suite re-runs against the recompiled spec index.
+  - `-PreFold` / `--pre-fold` skips `fold_check` and its post-fold suite re-run (the fold commit does
+    not exist until the fold). **Stage-7 two-pass pattern:** a pre-fold pass, the fold committed by
+    itself, then a full authoritative pass (no flag) so `fold_check` sees the fold commit and the suite
+    re-runs against the recompiled spec index.
 - **CI:** the same per-OS scripts with `--strict` / `-Strict`; CI-agnostic (exit codes only).
 
 ## Config — one file, every gate reads it
@@ -247,8 +248,10 @@ in a script.
 | Key | Meaning |
 |---|---|
 | `clauseIdRegex` | what a behavioural clause-ID looks like. Default `\b[A-Z]{2,}\.\d+\b` (matches `CB.12`, `POL.5`). Mirrors Project Details §5. |
+| `clauseRetiredRegex` | a lifecycle tombstone that retires the clause declared on its line (`coverage_check`, `link_check`). Default `\[(SUPERSEDED\|MOVED\|REMOVED) [0-9]{4}-[0-9]{2}-[0-9]{2}`; `DEPRECATED` is not retired (the behaviour still exists, so it still needs a test). |
 | `testClauseTag` | the literal prefix a test uses to claim a clause, e.g. `@clause:` — `@clause:CB.12` covers `CB.12`. |
 | `paths.spec` | glob for content-only spec shards (`spec/**/*.body.md`). |
+| `paths.archive` | the archive of folded working specs (default `spec/archive/**`, Project Details `#SPEC-5`), or an array. Non-normative: `coverage_check`, `link_check`, `structure_check`, `prose_check` and `fold_check` do not read it, and `retire_check` excludes it. |
 | `linkCheck.skipGlobs` | optional: project-root globs for repo files a shard may link to that are not shards (`["docs/**"]`). A relative href whose file part, resolved against the linking shard's directory (a leading `/` is the project root), matches one is not checked by `link_check`. Default: none. |
 | `paths.plan` | optional: the Stage-4 test-plan glob for `coverage_check --plan`. Unset, it is `paths.spec` with its last segment `*X` made `*plan*X` (`*.body.html` gives `*plan*.body.html`); `--plan-glob` / `-PlanGlob` beats both. |
 | `paths.tests` / `testGlobs` | test files **and test infrastructure** — snapshots, `jest.config.*`, `pytest.ini`, `conftest.py` (coverage_check scans tags; test_edit_ban forbids edits; the plugin hook denies them at edit time). One dialect everywhere: `**` spans directories, `*` does not, anchored at the project root. |
@@ -267,6 +270,7 @@ in a script.
 | `affectedTests` | optional, `affected_tests`: `cmd` (holds `{tests}`), `joiner` (default `redCheck.joiner`), `globs[]` (default `testGlobs`), `extraStems[]`. |
 | `findings` | `findings_check`: `glob` (default `**/*.findings.md`). |
 | `unitIdRegex` | what a changelog unit-id looks like — Jira key (Mode A) or backlog id (Mode B). Read by fold_check and the stage board; otherwise mode-blind. |
+| `foldCheck` | `fold_check`: `backlogRoot` (Mode B, default `backlog`: a directory of items or one backlog file), `resolveCmd` (Mode A, `{unit}` substituted; exit 0 = resolves), `allowGlobs[]` — files a fold commit may touch besides the spec home (default `["spec/index.html"]`, the compiled view). |
 | `board` | optional stage board: `file` (unset = off), `title`, `store.root` / `store.closed`, `stageLabels`, `columns`, `dispatch` (persona → stage for the plugin hook), `meta`, `epics` (`board/README.md`). Read by `board_check` and `board/*.mjs`. |
 | `proseCheck` | `prose_check` tunables: `mode` (warn / strict / off), `maxParaShare`, `maxParaWords`, `minWords`, `excludeGlobs[]` (see above). |
 | `constitutionRules[]` / `seamRules[]` | project-gate rule arrays (see schema). |

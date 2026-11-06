@@ -1,6 +1,6 @@
 # GUIDE SDD — Gated, Unified, Intent-Driven Engineering
 
-> **v1.18.0 — 2026-10-29.** A reusable, token-efficient, spec-first / persona-split development
+> **v1.19.0 — 2026-11-06.** A reusable, token-efficient, spec-first / persona-split development
 > method that drops into large, multi-developer projects worked by humans **and** AI agents. It
 > merges two mature in-house practices (Mistwright's *How We Work*, Polars' *How To Develop*) with
 > the published SOTA into one copyable **spine** + a small, indexed **per-project surface**.
@@ -167,8 +167,9 @@ Discipline:
 - **Scope.** The constitution's invariants change **only by Amend** and **only** the ten
   invariants; operational detail flows down to a stage file or the project details. If a proposed change
   would grow the always-loaded core, it belongs elsewhere.
-- **Provenance.** A changed standard clause is pinned `(per <unit-id>, date)` exactly like a
-  product spec clause, so the process's own evolution is back-derivable.
+- **Provenance.** As for a product spec clause, none in the text: the change lands in a commit of its
+  own naming the amendment and why, and is logged in `constitution.changelog.md`, so the process's own
+  evolution is back-derivable from git and the changelog.
 - **Promulgation.** New projects adopt the *current* spine; this is the standard going forward.
   Improvements propagate by **re-pulling the package**. A project's local `project-details.md` /
   `gates.config.json` is **never overwritten** by a standard update — the spine/project-details split
@@ -487,6 +488,27 @@ No invariant change; still ten.
 - **`affected_tests`** (closes #20): the unit's own tests are picked from the changed code files' stems and the changed tests; `--list` prints them, else `affectedTests.cmd` runs them.
 - **`findings_check`** (closes #21): `<unit>.findings.md` lines end `| fixed <sha>` or `| defer <evidence>`. `run_all` runs it and `retire_check`. A fix round is followed by a delta re-review.
 - **On update:** the config template gains `retireCheck` (warn), `redCheck`, `affectedTests` and `findings`; set `redCheck.cmd` / `affectedTests.cmd` to use those two.
+Full record in `constitution.changelog.md`.
+
+### v1.19.0 Amendment — fold without provenance pins; declared, live clauses (2026-11-06)
+
+**Invariant 7 amended; still ten.**
+- **Fold at ship** (closes #17): the fold lands as terse current-state text with no provenance, rulings
+  or history in the spec. The spec change is committed by itself; its message names the unit and says
+  why. `git log` / `git blame` on a shard is the clause → unit trace. **`fold_check`** now judges
+  commits: every spec commit since the base touches only the spec home, names a unit that resolves,
+  and adds no `per <unit-id>, date` pin; no spec edit is left uncommitted.
+- **Declared vs cited** (closes #23): only a clause's own anchor, or the first ID of a heading or
+  definition line, declares it. `link_check` now verifies the IDs a clause body cites.
+- **Retired and archived clauses** (closes #24): a `SUPERSEDED` / `MOVED` / `REMOVED` tag at the anchor
+  retires a clause. It needs no test, a test tagging it fails `coverage_check`, and citing it is warned.
+  `paths.archive` (default `spec/archive/**`) is not read by the clause, structure, prose or fold gates.
+- **AV false positive** (closes #22): the `.ps1` gates call `cmd.exe` by name, not through
+  `$env:ComSpec`.
+- **On update:** pins already in the spec stay until their clause next changes. Strip them then, or
+  in one spec commit of their own. Commit each fold by itself, with the unit in the message. A table-row
+  clause needs an anchor to count as declared. The config template gains `paths.archive`,
+  `clauseRetiredRegex` and `foldCheck.allowGlobs`; the defaults apply when they are unset.
 Full record in `constitution.changelog.md`.
 
 ## Map to the source practices

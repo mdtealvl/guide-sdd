@@ -109,7 +109,7 @@ Green boxes close on a gate; amber boxes close on a recorded human decision.
 | `findings_check` — every Validation finding ends `fixed <sha>` or `defer <evidence>` | Gate | "Accepted" in-range findings shipped because nothing read the dispositions. A line grammar does. |
 | Fresh Validation — four lenses, one verdict, against the full diff, spec, structure shard and constitution | Human / Validation | **Green is necessary, not sufficient.** A context that did not build the thing checks intent. |
 | Classify and route Validation's findings (spec / code / test / ...), decline cap 3 | Human (Orchestrator) | Which layer is wrong is judgement; the routing table makes it repeatable. |
-| Fold, then authoritative `run_all` (post-fold) — adds `fold_check`: every changed clause carries a resolving provenance pin; suite re-run | Gate | Pins are text that must resolve, and exist only after the fold — hence two passes. |
+| Fold, committed by itself, then authoritative `run_all` (post-fold) — adds `fold_check`: every spec commit since the base touches only the spec home, names a resolving unit and adds no provenance pin; no spec edit uncommitted; suite re-run | Gate | The fold commit is the provenance and exists only after the fold — hence two passes. |
 | Merge | Human (Orchestrator) | One serialized merge to trunk, owned by a person or the Orchestrator. |
 
 ### After ship — target CI

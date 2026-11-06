@@ -119,7 +119,9 @@ cut -f1 "$TMP/names.tsv" > "$TMP/names.txt"
 # 4. whole-word hits in spec, tests and extra globs, minus tombstone lines
 SCOPE=$( { cfg_list "$CFG" '.paths.spec'; cfg_list "$CFG" '.testGlobs'; cfg_list "$CFG" '.retireCheck.extraGlobs'; } | glob_specs)
 [ -n "$SCOPE" ] || { echo "PASS $GATE: no paths.spec, testGlobs or extraGlobs to check."; exit 0; }
-SCOPE="$SCOPE$(cfg_list "$CFG" '.retireCheck.excludeGlobs' | glob_specs exclude)$(printf '%s\n' "$RFILE" | glob_specs exclude)"
+# Archived working specs (paths.archive) are history: a retired name there is the record, not a survivor.
+ARC=$(cfg_list "$CFG" '.paths.archive'); [ -n "$ARC" ] || ARC='spec/archive/**'
+SCOPE="$SCOPE$(cfg_list "$CFG" '.retireCheck.excludeGlobs' | glob_specs exclude)$(printf '%s\n' "$ARC" | glob_specs exclude)$(printf '%s\n' "$RFILE" | glob_specs exclude)"
 eval git grep -I --untracked -n -o -w -F -f '"$TMP/names.txt"' -- $SCOPE 2>/dev/null | tr -d '\r' | sort -u > "$TMP/hits"
 eval git grep -I --untracked -n -E -e '"$TOMB"' -- $SCOPE 2>/dev/null | cut -d: -f1,2 | sort -u > "$TMP/tomb"
 awk -F: 'FILENAME == ARGV[1] { t[$1 ":" $2] = 1; next } !(($1 ":" $2) in t)' "$TMP/tomb" "$TMP/hits" > "$TMP/live"

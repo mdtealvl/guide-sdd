@@ -160,7 +160,7 @@
 <header class="hero">
   <div class="bgblob"></div>
   <div class="wrap">
-    <span class="pill"><span class="dot"></span> v1.18.0 · a dogfooded spec · for humans <b style="color:var(--ink)">&amp;</b> AI agents</span>
+    <span class="pill"><span class="dot"></span> v1.19.0 · a dogfooded spec · for humans <b style="color:var(--ink)">&amp;</b> AI agents</span>
     <h1>GUIDE<br><span class="grad">SDD</span></h1>
     <p class="tag">The spec is the prompt. The code <b>conforms</b>. One copyable method that drops into any project and makes <b>intent drift</b> very hard to ship — token-efficient, persona-split, gated end to end.</p>
     <div class="cta">
@@ -198,7 +198,7 @@
       <div class="stage ph-test" data-st="5"><div class="bar"></div><div class="s">stage 5</div><div class="t">QA · spec-only</div><div class="gate">red, frozen</div></div>
       <div class="stage ph-test" data-st="6"><div class="bar"></div><div class="s">stage 6</div><div class="t">Engineer</div><div class="gate">test_edit_ban · static_check</div></div>
       <div class="stage ph-ship" data-st="7"><div class="bar"></div><div class="s">stage 7</div><div class="t">Gates + ship</div><div class="gate">run_all · validate</div></div>
-      <div class="stage ph-ship" data-st="8"><div class="bar"></div><div class="s">on done</div><div class="t">Fold + pin</div><div class="gate">spec = fold(ships)</div></div>
+      <div class="stage ph-ship" data-st="8"><div class="bar"></div><div class="s">on done</div><div class="t">Fold + commit</div><div class="gate">spec = fold(ships)</div></div>
     </div>
     <div class="stagedetail" id="sd"><div class="inner"></div></div>
     <div class="legend">
@@ -316,7 +316,7 @@ Do not continue ad-hoc work. If unsure of your stage, you are in Stage 0.</pre>
           <tr><th>Brownfield</th><td class="sdd"><b>Discover Spec</b> (reconstruct + coverage/mutation)</td><td>Analyst flows</td><td>Greenfield-leaning</td><td>TDD on existing code</td></tr>
           <tr><th>Platform</th><td class="sdd">Cross-agent via <code>AGENTS.md</code> (Claude / Codex / Cursor / Gemini / Copilot); <b>PowerShell + Bash</b> gates; Claude Code plugin</td><td>Any IDE/model, <b>domain-agnostic</b></td><td>CLI + many agent hosts</td><td>Claude Code + harnesses (plugin)</td></tr>
           <tr><th>Install / adopt</th><td class="sdd"><b>Installer pair</b> (<code>install.ps1</code> / <code>install.sh</code>: install · update · doctor, manifest-tracked), <b>Claude Code plugin</b> (<code>/plugin install guide-sdd@guide-sdd</code>), or unzip + runbook → INIT (3 questions) → gate smoke test. <b>No toolchain.</b></td><td><code>npx bmad-method install</code></td><td><code>uvx … specify init</code></td><td><code>/plugin install superpowers</code></td></tr>
-          <tr><th>Maturity</th><td class="sdd">v1.18.0 · GitHub repo, CI on Windows + Ubuntu with negative controls, release-on-tag, dogfooded on 3 projects</td><td>52.6k★, v6.11 skills-based, large community</td><td>Official GitHub, growing</td><td>Dominant skills framework</td></tr>
+          <tr><th>Maturity</th><td class="sdd">v1.19.0 · GitHub repo, CI on Windows + Ubuntu with negative controls, release-on-tag, dogfooded on 3 projects</td><td>52.6k★, v6.11 skills-based, large community</td><td>Official GitHub, growing</td><td>Dominant skills framework</td></tr>
         </tbody>
       </table>
     </div>
@@ -347,7 +347,7 @@ Do not continue ad-hoc work. If unsure of your stage, you are in Stage 0.</pre>
 </section>
 
 <footer>
-  <b>GUIDE SDD v1.18.0</b> — merged from Mistwright &amp; Polars + SOTA · the spec is boss · trust artifacts, not narratives
+  <b>GUIDE SDD v1.19.0</b> — merged from Mistwright &amp; Polars + SOTA · the spec is boss · trust artifacts, not narratives
 </footer>
 
 <script>
@@ -367,7 +367,7 @@ Do not continue ad-hoc work. If unsure of your stage, you are in Stage 0.</pre>
     {l:"stage 5 · test phase",t:"QA · spec-only",c:"#39d3b0",g:"red, then frozen",d:`QA writes the tests from the spec alone — never seeing the implementation. Expected values come from the spec (the oracle rule), never captured from the code under test. The tests compile, run red, and are then frozen. That blindness is the independence.`},
     {l:"stage 6 · test phase",t:"Engineer",c:"#39d3b0",g:"test_edit_ban · static_check",d:`Implements against the frozen tests and the spec — and cannot edit the tests. A disagreement is filed to the Orchestrator, never resolved by bending a test. Uses the project's named seams and conforms to the spec, not just "make it green."`},
     {l:"stage 7 · ship phase",t:"Gates + ship",c:"#f2b34b",g:"run_all · validate",d:`Mechanical gates run first — link, coverage, test-edit-ban, static analysis (lint, types, format), the full suite, and mutation testing when configured — then a fresh-context Validation reviews the diff against the spec and the constitution, because green is necessary but not sufficient. The Orchestrator owns the single serialized merge to trunk.`},
-    {l:"on done · ship phase",t:"Fold + pin",c:"#f2b34b",g:"spec = fold(ships)",d:`On Done, the transient working-spec folds into the canonical spec with a provenance pin — (§X per ticket, date) — the spec is recompiled and the old draft archived, never deleted. This keeps "spec = fold(all shipped work)" true at ship time, not as a query you run later.`}
+    {l:"on done · ship phase",t:"Fold + commit",c:"#f2b34b",g:"spec = fold(ships)",d:`On Done, the transient working-spec folds into the canonical spec as terse current state, committed by itself with a message naming the ticket and why (git log is the provenance, not the spec text); the spec is recompiled and the old draft archived, never deleted. This keeps "spec = fold(all shipped work)" true at ship time, not as a query you run later.`}
   ];
   const cards=[...document.querySelectorAll('.stage[data-st]')];
   const sd=document.getElementById('sd');const inner=sd.querySelector('.inner');let opened=-1;

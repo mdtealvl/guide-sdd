@@ -21,7 +21,7 @@ From anywhere inside the repo: `pwsh gates/run_all.ps1 <base> -PreFold`
 (mechanical route). It runs `link_check` + `prose_check` + `coverage_check` + (`test_edit_ban` +
 `structure_check --frozen`, persona only) + `structure_check` + `static_check` + `retire_check` + `suite_green` + the project
 gates + `mutation_check` (when configured) + `findings_check`, but **SKIPS** `fold_check` —
-the provenance pins do not exist yet (step 3).
+the fold commit does not exist yet (§4).
 
 `<base>` is the **QA-frozen SHA** from the item's `frozen:` line (persona route; written by
 `gates/freeze.*` at Stage 5 exit and mirrored in `gates/.frozen`) or the pre-work base (mechanical).
@@ -139,13 +139,17 @@ shipped units)` is enforced **here, at ship time**, identically in changelog Mod
 1. Fold the transient working spec's resolved decisions into the canonical spec fragment(s) — **preserving
    the draft's form**: list/table/code clauses stay list/table/code, never re-narrated into paragraphs;
    decisions only, no rationale or history (`stages/3_spec.md` §"Spec form"); replaced text goes wholesale.
-2. Pin provenance on each folded clause: `(§X per <unit-id>, YYYY-MM-DD)` — `<unit-id>` is a Jira key
-   (Mode A) or backlog id (Mode B); identical syntax in both.
+   **No provenance in the text** — no unit-id, date or ruling on a clause; strip any pin an older fold
+   left on a clause you change.
+2. **Commit the fold by itself** — steps 1, 2b and 3 and the step-5 recompile, nothing else: no code,
+   tests or config (`fold_check` FAILs a mixed commit). The message names the `<unit-id>` (Jira key in
+   Mode A, backlog id in Mode B) and says what changed and why, e.g. `fold(<unit-id>): <what> — <why>`.
+   That commit is the provenance: `git log` / `git blame` on a shard gives clause → unit → date.
 2b. **Fold the structure shard.** The transient delta (`<ITEM-ID>.structure.body.md`) folds into the
    area's canonical structure shard (`<section>.structure.body.md`, current state): `Added` classes
    appended, a `Changed` class's members replaced wholesale, `Removed` ones retired with a lifecycle tag
-   (`lifecycle-states.md`); pin each touched class with a `%% (§X per <unit-id>, YYYY-MM-DD)` comment
-   line inside the block. The next unit's Stage 1 reads this shard first.
+   (`lifecycle-states.md`). No provenance comment in the block. The next unit's Stage 1 reads this shard
+   first.
 2c. **Plan readout.** `token_ledger report` (`gates/token_ledger.*`) → write the `tokens: plan …` line on
    the item beside the per-slice lines. Cost, beside `metrics.md`, never instead.
 3. **Archive, don't delete** the transient working spec **and the build plan** (`git mv` to
@@ -175,8 +179,9 @@ above track *where it actually is*, the spec *what trunk says it should do*.
 ### 5. Authoritative gate bank — `run_all` (full bank, must be green)
 
 `pwsh gates/run_all.ps1 <frozen-sha>` (Windows) / `sh gates/run_all.sh <frozen-sha>` (Linux/macOS) —
-the FULL bank: the mechanical gates **plus** `fold_check` over the folded + pinned + recompiled corpus
-(every clause changed this ship carries a provenance pin whose `<unit-id>` resolves), a suite re-run
+the FULL bank: the mechanical gates **plus** `fold_check` over the committed, folded, recompiled corpus
+(every spec commit since the base is by itself, names a `<unit-id>` that resolves, and adds no
+provenance pin; no spec edit is left uncommitted), a suite re-run
 and `link_check` over the recompiled index. This is the **binding** gate; it must be green.
 
 In CI, run with **`--strict`** / `-Strict`: `fold_check` then FAILS on a resolver error instead of
@@ -204,8 +209,9 @@ pushed) and the **PO box** runs §2–§3 + the merge (`box-roles.md` §"Box loo
       floor met or `N/A — reason`.
 - [ ] `<unit>.findings.md` complete: every finding `fixed <sha>` or `defer <evidence>` (`findings_check`); a
       fix round was followed by a delta re-review.
-- [ ] Transient spec + structure delta folded + pinned; working spec and build plan archived;
-      `spec/index.html` recompiled.
+- [ ] Transient spec + structure delta folded as terse current state (no provenance in the text); working
+      spec and build plan archived; `spec/index.html` recompiled; all of it in one commit by itself,
+      naming the unit.
 - [ ] `structure_check` green — frozen half pre-fold, forward trace post-fold; Validation found no
       unapproved public member. `tokens: plan` line on the item.
 - [ ] Authoritative `run_all` (full bank incl. `fold_check --strict` in CI) green over the folded corpus.
@@ -214,7 +220,7 @@ pushed) and the **PO box** runs §2–§3 + the merge (`box-roles.md` §"Box loo
 ---
 ### Gate(s) that close this stage
 - pre-fold `run_all --pre-fold` green → Validation accepts (or declines and routes per §3) →
-  fold+pin+recompile → authoritative `run_all` (incl. `fold_check`) green → merge.
+  fold+recompile, committed by itself → authoritative `run_all` (incl. `fold_check`) green → merge.
 ### Next
 **Work item is DONE.** Return to `PROCESS.md` §0 for the next unit. On a decline, read the stage the
 class routes to (§3) and follow it.

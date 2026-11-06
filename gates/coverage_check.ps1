@@ -17,10 +17,17 @@
 #                   are matched by clauseIdRegex). For fast in-loop feedback on a single
 #                   shard/unit; NOT a substitute for the whole-corpus ship check.
 #
+# The clause set is the DECLARED, LIVE clauses (Get-ClauseDecls in _common.ps1): an ID declared
+# by its own anchor or leading a heading / definition line, outside paths.archive (default
+# spec/archive/**, non-normative). An ID merely cited is not a clause (link_check resolves it).
+# A clause whose declaring line carries a tombstone (clauseRetiredRegex: SUPERSEDED / MOVED /
+# REMOVED <date>) is retired: no test may tag it, and a tag that does is dangling.
+# No declaration anywhere: every clause-ID in the spec is a clause, with a NOTE.
+#
 # A clause CB.12 is "covered" when some test/plan file contains the literal tag
 # "<testClauseTag>CB.12" (default tag prefix "@clause:").
 #
-# PASS when clauses == tagged (no orphan clauses, no tags for unknown clauses).
+# PASS when clauses == tagged (no orphan clauses, no tags for unknown or retired clauses).
 # Exit 0 PASS, 1 FAIL, 2 config/usage error.
 #
 # Usage:
@@ -67,21 +74,29 @@ if (-not $testGlobs) {
 
 $clauseRe = [regex]$clausePattern
 
-$specFiles = Expand-Globs $specGlob
+$specFiles = @(Remove-Archived (Expand-Globs $specGlob) $cfg)
 if ($specFiles.Count -eq 0) {
     Write-Output "FAIL coverage_check: no spec shards matched $specGlob"
     exit 1
 }
 
+$decls = @(Get-ClauseDecls $specFiles $cfg)
+if ($decls.Count -eq 0) {
+    Write-Output "NOTE coverage_check: no clause declarations found (anchor, heading or definition line); treating every clause-ID in the spec as a clause."
+    $decls = @(foreach ($p in $specFiles) {
+        foreach ($m in $clauseRe.Matches((Read-FileText $p))) { [pscustomobject]@{ st = 'D'; id = $m.Value; file = $p; line = 0 } }
+    })
+}
+# Retired wins: an ID tombstoned anywhere is retired, though a stale copy still declares it live.
+$retiredIds = New-Object 'System.Collections.Generic.HashSet[string]'
+foreach ($d in $decls) { if ($d.st -eq 'R') { [void]$retiredIds.Add($d.id) } }
+
 # clause-ID -> set(shard paths declaring it)
 $clauses = @{}
-foreach ($p in $specFiles) {
-    $text = Read-FileText $p
-    foreach ($m in $clauseRe.Matches($text)) {
-        $cid = $m.Value
-        if (-not $clauses.ContainsKey($cid)) { $clauses[$cid] = New-Object 'System.Collections.Generic.HashSet[string]' }
-        [void]$clauses[$cid].Add($p)
-    }
+foreach ($d in $decls) {
+    if ($d.st -ne 'D' -or $retiredIds.Contains($d.id)) { continue }
+    if (-not $clauses.ContainsKey($d.id)) { $clauses[$d.id] = New-Object 'System.Collections.Generic.HashSet[string]' }
+    [void]$clauses[$d.id].Add($d.file)
 }
 
 $scope = 'whole-corpus'
@@ -100,6 +115,7 @@ if ($Manifest) {
         if ($wanted.Contains($cid)) { $filtered[$cid] = $clauses[$cid] }
     }
     $clauses = $filtered
+    $retiredIds = [System.Collections.Generic.HashSet[string]]::new([string[]]@($retiredIds | Where-Object { $wanted.Contains($_) }))
     $scope = "manifest $Manifest"
 }
 
@@ -146,7 +162,11 @@ $clauseIds = [System.Collections.Generic.HashSet[string]]::new([string[]]@($clau
 $taggedIds = [System.Collections.Generic.HashSet[string]]::new([string[]]@($tags.Keys))
 
 $orphans = @($clauses.Keys | Where-Object { -not $taggedIds.Contains($_) } | Sort-Object)
-$unknown = @($tags.Keys    | Where-Object { -not $clauseIds.Contains($_) } | Sort-Object)
+$dangling = @($tags.Keys   | Where-Object { -not $clauseIds.Contains($_) } | Sort-Object)
+# A dangling tag names an unknown clause, or a retired one (a tombstone has no behaviour to test).
+$retiredTags = @($dangling | Where-Object { $retiredIds.Contains($_) })
+$unknown = @($dangling | Where-Object { -not $retiredIds.Contains($_) })
+$retiredNote = if ($retiredIds.Count -gt 0) { "; $($retiredIds.Count) retired" } else { '' }
 
 # A tag on a skipped / focused test covers nothing. The gate cannot prove a test RAN (that is
 # suite_green + the Matrix audit at Stage 7); it can at least name the files carrying skip or
@@ -161,12 +181,12 @@ if (-not $Plan) {
     }
 }
 
-if ($orphans.Count -eq 0 -and $unknown.Count -eq 0) {
-    Write-Output "PASS coverage_check ($what, $scope): $($clauseIds.Count) clauses, all covered."
+if ($orphans.Count -eq 0 -and $dangling.Count -eq 0) {
+    Write-Output "PASS coverage_check ($what, $scope): $($clauseIds.Count) clauses, all covered$retiredNote."
     exit 0
 }
 
-Write-Output "FAIL coverage_check ($what, $scope): $($orphans.Count) uncovered clause(s), $($unknown.Count) dangling tag(s)."
+Write-Output "FAIL coverage_check ($what, $scope): $($orphans.Count) uncovered clause(s), $($dangling.Count) dangling tag(s)."
 foreach ($cid in $orphans) {
     $where = ($clauses[$cid] | Sort-Object) -join ', '
     Write-Output "  UNCOVERED $cid  (declared in $where)"
@@ -174,5 +194,9 @@ foreach ($cid in $orphans) {
 foreach ($cid in $unknown) {
     $where = ($tags[$cid] | Sort-Object) -join ', '
     Write-Output "  UNKNOWN-CLAUSE $cid  (tagged in $where)"
+}
+foreach ($cid in $retiredTags) {
+    $where = ($tags[$cid] | Sort-Object) -join ', '
+    Write-Output "  RETIRED-CLAUSE $cid  (tagged in $where; the clause is tombstoned - drop the tag)"
 }
 exit 1

@@ -68,6 +68,25 @@ try {
     Names 'link_check (skipGlobs)' "'../../notes/Z.md' - no such shard"
     if ($script:lastOut -like '*docs/*') { Write-Output 'FAIL  link_check: checked a link under linkCheck.skipGlobs'; $script:fails++ }
     Remove-Item -Recurse -Force "$proj/spec/lk", "$proj/lk.smoke.json"
+    # link_check (#23): an ID cited in a clause body is a citation, not a declaration.
+    [IO.File]::WriteAllText("$proj/spec/cite.body.md", "- **LNK.1** - When x, the system shall y per LNK.9. {#LNK.1}`n", $utf8)
+    Expect 1 'link_check FAIL: a clause cites an undeclared clause' @('gates/link_check.ps1', '-Config', $cfg)
+    Names 'link_check (cited in body)' "'LNK.9' - cited clause-ID not declared"
+    Remove-Item -Force "$proj/spec/cite.body.md"
+    # coverage_check / link_check (#24): a tombstoned clause needs no test, a tag on it is dangling, a
+    # live clause citing it is WARNed; spec/archive/ (paths.archive default) is not read at all.
+    [IO.File]::WriteAllText("$proj/spec/ret.body.md", "- **DEMO.7** - [REMOVED 2026-11-04 - never assigned] {#DEMO.7}`n- **DEMO.8** - When x, the system shall y, replacing DEMO.7. {#DEMO.8}`n", $utf8)
+    [IO.File]::WriteAllText("$proj/tests/ret.smoke.test", "// @clause:DEMO.8`nok();`n", $utf8)
+    New-Item -ItemType Directory -Force "$proj/spec/archive" | Out-Null
+    [IO.File]::WriteAllText("$proj/spec/archive/old.body.md", "- **DEMO.7** - When x, the system shall z. {#DEMO.7}`n- **DEMO.9** - When x, the system shall w per DEMO.99. {#DEMO.9}`n", $utf8)
+    Expect 0 'coverage_check PASS: tombstone + archived copy need no test' @('gates/coverage_check.ps1', '-Config', $cfg)
+    Names 'coverage_check (tombstone)' 'all covered; 1 retired'
+    Expect 0 'link_check PASS: archive unread; citing a retired clause WARNs' @('gates/link_check.ps1', '-Config', $cfg)
+    Names 'link_check (retired cite)' 'WARN link_check: ret.body.md cites retired clause DEMO.7'
+    [IO.File]::WriteAllText("$proj/tests/ret2.smoke.test", "// @clause:DEMO.7`nok();`n", $utf8)
+    Expect 1 'coverage_check FAIL: a test tags a retired clause' @('gates/coverage_check.ps1', '-Config', $cfg)
+    Names 'coverage_check (retired tag)' 'RETIRED-CLAUSE DEMO.7  (tagged in tests/ret2.smoke.test'
+    Remove-Item -Recurse -Force "$proj/spec/ret.body.md", "$proj/spec/archive", "$proj/tests/ret.smoke.test", "$proj/tests/ret2.smoke.test"
     Expect 0 'prose_check PASS'     @('gates/prose_check.ps1', '-Config', $cfg, '-All')
     Expect 0 'test_edit_ban PASS (HEAD, warns moving ref)' @('gates/test_edit_ban.ps1', 'HEAD', $cfg)
     Names 'test_edit_ban' 'moving ref'
@@ -206,39 +225,56 @@ try {
     Expect 0 'token_ledger report with | in cells' @('gates/token_ledger.ps1', 'report', '-Plan', $lp, '-Config', $cfg)
     Remove-Item "$proj/$lp"
 
-    # fold_check (#10): a clause is its definition span. A pin at the end of a multi-line HTML clause
-    # covers an edit to its first line; a clause-id cited in prose is not a clause; an unchanged clause
-    # needs no pin; a Mode B backlog resolves a unit by a heading inside a file, or backlogRoot names
-    # one file. Fixture commits are reset away afterwards.
+    # fold_check (#17): every commit since the base that changes a live spec shard changes nothing
+    # outside the spec home, names a unit-id that resolves, and adds no provenance pin; no spec edit is
+    # left uncommitted. A legacy pin already in the shard is not flagged; code commits are not judged.
+    # Mode B resolves a unit by a heading inside one backlog file, or under a backlogRoot directory.
+    # Fixture commits are reset away afterwards.
     $fb = (git rev-parse HEAD)
+    Add-Content -Path "$proj/.git/info/exclude" -Value 'fc.smoke.json'   # the gate config is not part of any fixture commit
     $fcObj = Get-Content $cfg -Raw | ConvertFrom-Json
     $fcObj.paths.spec = 'spec/**/*.body.html'
     $fcObj.unitIdRegex = '\bBL-\d+-\d+\b'
     $fcObj.foldCheck.backlogRoot = 'docs/backlog.md'
     [IO.File]::WriteAllText("$proj/fc.smoke.json", ($fcObj | ConvertTo-Json -Depth 10), $utf8)
-    New-Item -ItemType Directory -Force "$proj/spec/fold", "$proj/docs" | Out-Null
+    New-Item -ItemType Directory -Force "$proj/spec/fold", "$proj/docs", "$proj/src" | Out-Null
     $fold = "$proj/spec/fold/a.body.html"
-    [IO.File]::WriteAllText($fold, "<ul>`n<li id=`"DISC.3`"><strong>DISC.3</strong> - The system shall log a lock.</li>`n<li id=`"DISC.4`"><strong>DISC.4</strong> - Content of a locked thing is never sent,`n  not its page or record; see DISC.3 and EPI.3.`n  <em>(§DISC per BL-20261006-06, 2026-10-09)</em></li>`n</ul>`n", $utf8)
+    [IO.File]::WriteAllText($fold, "<ul>`n<li id=`"DISC.3`"><strong>DISC.3</strong> - The system shall log a lock.</li>`n<li id=`"DISC.4`"><strong>DISC.4</strong> - Content of a locked thing is never sent,`n  not its page or record; see DISC.3.`n  <em>(§DISC per BL-20261006-06, 2026-10-09)</em></li>`n</ul>`n", $utf8)
     [IO.File]::WriteAllText("$proj/docs/backlog.md", "# Backlog`n`n## BL-20261006-06 lock content`nbody`n", $utf8)
     git add -A ; git commit -q -m 'fold fixture'
     $fb2 = (git rev-parse HEAD)
     function Edit-Fold([string]$from, [string]$to) { [IO.File]::WriteAllText($fold, ([IO.File]::ReadAllText($fold)).Replace($from, $to), $utf8) }
+    $fcArgs = @('gates/fold_check.ps1', '-Config', 'fc.smoke.json', '-Base', $fb2)
+    [IO.File]::WriteAllText("$proj/src/lock.txt", "code`n", $utf8); git add -A; git commit -q -m 'feat(BL-20261006-06): lock'
     Edit-Fold 'is never sent,' 'is never sent to a browser,'
-    git commit -q -am 'edit DISC.4 line 1'
-    Expect 0 'fold_check PASS: pin at the end of a multi-line clause, single-file backlog' @('gates/fold_check.ps1', '-Config', 'fc.smoke.json', '-Base', $fb2)
+    git commit -q -am 'fold BL-20261006-06: DISC.4 names the browser'
+    Expect 0 'fold_check PASS: spec commit by itself, unit in a single-file backlog' $fcArgs
+    Names 'fold_check (by itself)' '1 spec commit(s)'
     $fcObj.foldCheck.backlogRoot = 'docs'
     [IO.File]::WriteAllText("$proj/fc.smoke.json", ($fcObj | ConvertTo-Json -Depth 10), $utf8)
-    Expect 0 'fold_check PASS: unit resolves by a heading under backlogRoot/' @('gates/fold_check.ps1', '-Config', 'fc.smoke.json', '-Base', $fb2)
+    Expect 0 'fold_check PASS: unit resolves by a heading under backlogRoot/' $fcArgs
+    Edit-Fold 'log a lock' 'log every lock'
+    [IO.File]::AppendAllText("$proj/src/lock.txt", "more`n", $utf8)
+    git commit -q -am 'fold BL-20261006-06: DISC.3 every lock'
+    Expect 1 'fold_check FAIL: spec change committed with code' $fcArgs
+    Names 'fold_check (mixed)' 'also changes src/lock.txt - commit the spec change by itself'
+    git reset -q --hard HEAD~1
     Edit-Fold 'log a lock' 'log every lock'
     git commit -q -am 'edit DISC.3'
-    Expect 1 'fold_check FAIL: changed clause without a pin' @('gates/fold_check.ps1', '-Config', 'fc.smoke.json', '-Base', $fb2)
-    Names 'fold_check (unpinned)' 'UNPINNED DISC.3'
-    if ($script:lastOut -like '*EPI.3*' -or $script:lastOut -like '*DISC.4*') { Write-Output 'FAIL  fold_check: flagged a cross-reference or a pinned clause'; $script:fails++ }
+    Expect 1 'fold_check FAIL: spec commit names no unit' $fcArgs
+    Names 'fold_check (no unit)' 'the message names no unit-id'
+    git commit -q --amend -m 'fold BL-20261006-99: DISC.3 every lock'
+    Expect 1 'fold_check FAIL: unit with no backlog entry says why' $fcArgs
+    Names 'fold_check (unresolved)' 'BL-20261006-99 (no docs/BL-20261006-99* file and no heading or anchor naming it under docs/)'
     git reset -q --hard HEAD~1
-    Edit-Fold 'BL-20261006-06' 'BL-20261006-99'
-    git commit -q -am 'unknown unit'
-    Expect 1 'fold_check FAIL: unit with no backlog entry says why' @('gates/fold_check.ps1', '-Config', 'fc.smoke.json', '-Base', $fb2)
-    Names 'fold_check (unresolved)' 'UNRESOLVED-UNIT BL-20261006-99  (no heading or anchor naming it in docs/backlog.md)'
+    Edit-Fold 'log a lock.' 'log a lock. (§DISC per BL-20261006-06, 2026-11-06)'
+    git commit -q -am 'fold BL-20261006-06: pin DISC.3'
+    Expect 1 'fold_check FAIL: an added line carries a provenance pin' $fcArgs
+    Names 'fold_check (provenance)' 'spec/fold/a.body.html adds a provenance pin'
+    git reset -q --hard HEAD~1
+    Edit-Fold 'log a lock' 'log each lock'
+    Expect 1 'fold_check FAIL: an uncommitted spec edit' $fcArgs
+    Names 'fold_check (uncommitted)' 'UNCOMMITTED spec/fold/a.body.html'
     git reset -q --hard $fb; Remove-Item -Force "$proj/fc.smoke.json" -ErrorAction SilentlyContinue
 
     # board_check (#12): the stage board and the Mode B backlog agree. Unset = not configured; a directory

@@ -75,7 +75,7 @@ if [ "$MODE" = frozen ]; then
   git merge-base --is-ancestor "$BASE_SHA" HEAD 2>/dev/null || { echo "FAIL $GATE: base '$BASE' ($BASE_SRC) is not an ancestor of HEAD."; exit 2; }
   CH=$( { git diff --name-only --no-renames --diff-filter=ACMD "$BASE_SHA" -- . ; git ls-files --others --exclude-standard --full-name ; } | sed '/^$/d' | sort -u)
   ALT=$(printf '%s\n' "$GLOBS" | sed '/^$/d' | while IFS= read -r g; do glob_to_regex "$g"; done | paste -sd '|' -)
-  V=""; [ -n "$CH" ] && [ -n "$ALT" ] && V=$(printf '%s\n' "$CH" | grep -E "$ALT" || true)
+  V=""; [ -n "$CH" ] && [ -n "$ALT" ] && V=$(printf '%s\n' "$CH" | grep -E "$ALT" | drop_archived "$CFG")
   if [ -n "$V" ]; then
     echo "FAIL $GATE: structure shard(s) differ from the frozen base $BASE (the PM approved this diagram):"
     printf '%s\n' "$V" | while IFS= read -r p; do echo "  $p"; done
@@ -88,7 +88,8 @@ fi
 
 # ---------------------------------------------------------------------------------------------------
 # Scope: structure shards (all, or changed vs --changed base).
-SHARDS=$(printf '%s\n' "$GLOBS" | sed '/^$/d' | while IFS= read -r g; do expand_globs "$g"; done | sort -u)
+# Archived transient deltas (paths.archive) are history: never traced against the code.
+SHARDS=$(printf '%s\n' "$GLOBS" | sed '/^$/d' | while IFS= read -r g; do expand_globs "$g"; done | sort -u | drop_archived "$CFG")
 if [ -n "$CHANGED" ]; then
   git rev-parse --verify --quiet "$CHANGED^{commit}" >/dev/null 2>&1 || { echo "FAIL $GATE: --changed base '$CHANGED' does not resolve."; exit 2; }
   CH=$( { git diff --name-only --no-renames --diff-filter=ACM "$CHANGED" -- . ; git ls-files --others --exclude-standard --full-name ; } | sed '/^$/d' | sort -u)

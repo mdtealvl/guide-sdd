@@ -88,8 +88,8 @@ Two anchor levels, both stable for the life of the spec:
   retired by lifecycle tag, never reused — the traceability chain (§7c) stays intact across years.
 - **Retire a clause with a one-line lifecycle tag at its anchor, body removed** — never silent-delete,
   never a struck-through stratum (`lifecycle-states.md`).
-- Changed text is **replaced wholesale** (`stages/3_spec.md` §"One update method"); the provenance pin
-  is the only in-text annotation.
+- Changed text is **replaced wholesale** (`stages/3_spec.md` §"One update method"); no in-text
+  annotation but a lifecycle tag on a retired clause.
 - **`clauseIdRegex`** is defined **once** in `project-details.md#SPEC-1` and mirrored into
   `gates/gates.config.json`, so spec, test plan, and gates agree on what a clause-ID *is*. Default:
   `\b[A-Z]{2,}\.\d+\b` (matches `CB.07`-style); override per project to also match `5b.5.2`-style.
@@ -100,8 +100,20 @@ Two anchor levels, both stable for the life of the spec:
 <!-- §5b.5 Foundry Timers -->
 ```
 
-**Provenance pin (Stage 7 fold):** a folded clause gets `(§X per <unit-id>, YYYY-MM-DD)` appended —
-`<unit-id>` is a Jira key (Mode A) or backlog id (Mode B), same syntax either way.
+**Provenance (Stage 7 fold):** none in the text. The fold is committed by itself, its message naming
+the `<unit-id>` — a Jira key (Mode A) or backlog id (Mode B) — and why; `git log` / `git blame` on the
+shard gives clause → unit → date. A `(§X per <unit-id>, YYYY-MM-DD)` pin from an older fold is
+stripped when its clause next changes (`fold_check` FAILs a commit that adds one).
+
+**Declaration vs citation (the gates' reading):**
+- *Declared*: by the ID's own anchor (`{#ID}`, `id="ID"`), or as the first ID of a heading / list /
+  bold definition line. A table row declares nothing on its own — anchor a table clause.
+- *Cited*: every other occurrence, a clause body citing another clause included; it must resolve
+  (`link_check`).
+- *Retired*: a declaration whose line carries `[SUPERSEDED|MOVED|REMOVED <date> …]`. No test may tag
+  it (`coverage_check`); a live clause citing it is warned.
+- Only declared, live clauses need a test. No gate reads the archive (`paths.archive`, default
+  `spec/archive/**`).
 
 ---
 
@@ -197,8 +209,8 @@ keeps the whole honest.
 **(c) Traceability anchors.**
 - Section anchor + per-clause ID are the stable join keys for the full chain:
   `clause-ID → numbered scenario → test-ID → code → ship-SHA`.
-- The provenance pin `(§X per <unit-id>, YYYY-MM-DD)` attaches at **clause granularity**, so the spec
-  stays back-derivable from the changelog.
+- The fold commit names the unit, and `git blame` resolves it per line, so the spec stays
+  back-derivable from the changelog at **clause granularity** with no provenance in the text.
 
 **(d) Link-checkability.**
 - Every cross-ref is an href to a **declared** anchor or clause-ID, so `link_check` is a pure set
@@ -217,7 +229,7 @@ keeps the whole honest.
 | **Stage 4b (build plan)** | Structure-shard classes → files → slices; the read ledger (`<ITEM-ID>.buildplan.md`) names what each slice reads — ranges, anchors, pins, skips. |
 | **Stage 5 (QA)** | QA gets **named shard paths only** (no router, no impl). Tests tag `@clause:<id>` straight from the shard. Freeze covers the structure shard too. |
 | **Stage 6 (Engineer)** | Same shards + frozen tests + the frozen structure shard; the shard is the spec of record on disagreement; `structure_check --frozen` proves the diagram did not move. |
-| **Stage 7 (ship & fold)** | Fold transient decisions into canonical shards and the structure delta into the canonical structure shard; pin provenance per clause (per class in the diagram); `git mv` working spec + build plan to `archive/`; **recompile `index.html`**; `link_check` + `coverage_check` + `structure_check` re-run in `run_all`. |
+| **Stage 7 (ship & fold)** | Fold transient decisions into canonical shards and the structure delta into the canonical structure shard, terse current state; `git mv` working spec + build plan to `archive/`; **recompile `index.html`**; commit it all by itself, naming the unit; `link_check` + `coverage_check` + `structure_check` re-run in `run_all`. |
 
 **Gate hooks (read these, then the gate scripts):**
 - `link_check` (`gates/link_check.*`) — declared-anchor set ⊇ every internal href fragment, across

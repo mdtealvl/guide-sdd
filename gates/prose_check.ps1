@@ -209,7 +209,8 @@ function Expand-GlobsUnder([string[]]$globs) {
     return $arr
 }
 
-$shards = @(Expand-GlobsUnder $specGlobs)
+# Archived working specs (paths.archive) are history, not the spec: never measured.
+$shards = @(Remove-Archived @(Expand-GlobsUnder $specGlobs) $cfg)
 if ($exclude.Count -gt 0) {
     $exRes = @()
     foreach ($g in $exclude) { if ($g) { $exRes += ,(ConvertTo-Regex ($g -replace '\\', '/')) } }

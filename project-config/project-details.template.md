@@ -70,7 +70,7 @@ Both modes satisfy constitution §8; only storage differs.
 | CL-2 | Item id format | _e.g. `POL-###`_ | _e.g. `BL-YYYYMMDD-NN`_ |
 | CL-3 | Start work | _create/find issue; transition In Progress; ref key in commits_ | _append a backlog entry: what/why/acceptance bar/who_ |
 | CL-4 | Record ship | _transition Done; comment ship-SHA_ | _append `shipped: <SHA> <date>` to the entry_ |
-| CL-5 | Provenance pin | `(§X per <id>, YYYY-MM-DD)` on each folded clause | _same pin syntax_ |
+| CL-5 | Fold commit (provenance) | the fold is committed by itself; message `fold(<id>): <what> — <why>`; no provenance in the spec text | _same_ |
 | CL-6 | **Work-ready state** (PO marks an item ready for a worker). Keep **distinct** from CL-3 when boxes are split — else a worker must claim the item on pickup so two boxes can't grab it. | _e.g. Jira `Selected for Dev` / `Ready`_ | _e.g. a `status: ready` line on the entry_ |
 | CL-7 | **PO-attention state** (worker transitions here when surfacing `[NEEDS-PO]`/`[BLOCKED]`) | _e.g. Jira `Blocked` / a flag_ | _e.g. a `status: blocked` line on the entry_ |
 | CL-8 | Entry-writing standard / DoR-DoD | `sdd/changelog-conventions.md` (well-formed entry); `sdd/definition-of-done.md` (DoR/DoD gates) | _same two docs_ |

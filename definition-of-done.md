@@ -49,7 +49,7 @@ A unit is **DONE** only when **all** hold. This **is** the Stage 7 exit bar; fre
 accepts/declines against it (the Orchestrator re-runs, never reports).
 
 - [ ] **Working-spec folded** into the canonical spec in spec form (structure preserved, decisions
-      only), with provenance pins `(§X per <ITEM-ID>, YYYY-MM-DD)` on every clause changed this ship.
+      only, no provenance in the text), committed by itself with a message naming `<ITEM-ID>` and why.
 - [ ] **Every behavioural clause → ≥1 test** across the four layers, or `N/A — <reason>`
       (clause-ID ↔ test-ID, both directions).
 - [ ] **Reverse traceability holds** — every behaviour-affecting diff links to a clause/scenario. A
@@ -86,7 +86,7 @@ accepts/declines against it (the Orchestrator re-runs, never reports).
       (`gates/token_ledger.* report`; estimates from bytes admitted, never billed), read as cost beside
       `metrics.md`.
 - [ ] **Authoritative `run_all` gate bank green** (full bank incl. `fold_check`; `suiteCmd` and `checkCmd` set) over the
-      folded + pinned + recompiled corpus.
+      committed, folded, recompiled corpus.
 - [ ] **Fresh Validation accepts** — a context that did not build the thing, per `stages/7_ship.md` §2
       (conformance + hunt + verification-gap + intent alignment), reading **diffs + clauses + test
       output**, never a summary; verdict `validated: <base>..<head> accept` on the item.

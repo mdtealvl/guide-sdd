@@ -26,7 +26,9 @@ constitution and you are the bug.
 6.  **Unbroken trace.** clause-ID → scenario → test-ID → code → ship. Every link resolves; an
     orphan clause or an untagged test is a defect a gate catches.
 7.  **Fold at ship.** Changelog = event log; spec = its current-state projection. At ship, fold the
-    unit into the canonical spec, pinned `(§X per <unit-id>, date)` — maintained, not queried later.
+    unit into the canonical spec at the clause it changes, as terse current-state text — no
+    provenance, rulings or history in the spec. The spec change is committed by itself; its message
+    names the unit and says why.
 8.  **Canonical vs transient.** Working specs are scratch; on Done they fold and are archived, never
     deleted. Archive is non-normative. Retire anything with a lifecycle state + date +
     reason/pointer (`lifecycle-states.md`).

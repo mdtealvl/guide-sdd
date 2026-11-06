@@ -34,7 +34,7 @@ A compact **inline marker** at the retired thing:
 
 | Thing | How it retires |
 |---|---|
-| **Spec clause** | a **one-line lifecycle tag at the anchor, body removed** (no struck-through stratum — prior text lives in git + the changelog); the **clause-ID is never reused**; ties to archive-not-delete and the Stage-7 fold/archive. |
+| **Spec clause** | a **one-line lifecycle tag at the anchor, body removed** (no struck-through stratum — prior text lives in git + the changelog); the **clause-ID is never reused**; ties to archive-not-delete and the Stage-7 fold/archive. Keep the tag on the anchor line (`- **ID** — [REMOVED <date> — reason] {#ID}`): a `SUPERSEDED` / `MOVED` / `REMOVED` tag there retires the clause for the gates (`clauseRetiredRegex`) — `coverage_check` needs no test for it and fails a test still tagging it. |
 | **Doc** | a `MOVED`/`REMOVED` doc leaves a **one-line stub** pointing to the new home or the archive (audit-only — never read it to implement). |
 | **Config key / flag / code** | a deprecation marker **+** a changelog entry recording the removal **plan and date**. |
 

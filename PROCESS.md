@@ -58,7 +58,7 @@ Read this file once, all of it (≈1.5k words). Then you are at exactly ONE stag
 ## DoD summary (full bar: `definition-of-done.md`)
 
 Done =
-- spec folded + pinned
+- spec folded as terse current state, committed by itself naming the unit
 - every clause → ≥1 test across four layers (or "N/A — reason")
 - suite green (Orchestrator re-runs) · `run_all <frozen-sha>` green
 - fresh Validation accepts — four lenses, reading diffs + clauses, not summaries; verdict
@@ -91,7 +91,7 @@ Done =
 | 4b | Build plan (files, sequence, read ledger) | `stages/4b_buildplan.md` | After the test plan closes | Always | `structure_check --plan` + `token_ledger verify` / `report` (no human gate) |
 | 5 | QA (spec-only, blind) | `stages/5_qa.md` | Persona route only | Persona route | `coverage_check`; suite RED-as-expected; tests compile |
 | 6 | Engineer (frozen tests) | `stages/6_engineer.md` | Persona route only | Persona route | `test_edit_ban`; `structure_check --frozen`; `static_check`; `suite_green` |
-| 7 | Gates + ship & fold | `stages/7_ship.md` | Always (closing stage) | Always | `run_all` + human Validation + fold-pin |
+| 7 | Gates + ship & fold | `stages/7_ship.md` | Always (closing stage) | Always | `run_all` + human Validation + fold commit |
 
 ## Route resolution — two questions (set in Stage 0)
 

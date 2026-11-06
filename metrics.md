@@ -12,7 +12,7 @@
 | **First-pass acceptance** | shipped items whose first `validated:` line says `accept` ÷ shipped items, per route | `validated: <base>..<head> accept|decline` lines on the item (`stages/7_ship.md`) |
 | **Surface-backs per item** | `[NEEDS-PO:<reason>]` + `[BLOCKED:<reason>]` entries per shipped item, grouped by reason | item comments; the reason enum in `changelog-conventions.md` §6 |
 | **Test challenges per item** | Stage-6 challenges filed, grouped by resolution (spec / test / rejected) | item comments (`stages/6_engineer.md` challenge protocol) |
-| **Post-ship defects** | Bug items filed within 30 days whose failing test tags a clause the item folded (same pin date) | Bug items + the fold pins `(§X per <ITEM-ID>, date)` |
+| **Post-ship defects** | Bug items filed within 30 days whose failing test tags a clause the item folded | Bug items + the item's fold commit (`git log` on the shard: the commit naming `<ITEM-ID>` and its date) |
 | **Route share + re-triage** | items by route (mechanical / persona / parallel) and how many were re-triaged up or down | the Triage record on the item (`stages/0_triage.md`) |
 
 ## Cost, reported beside them — tokens
