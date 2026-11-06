@@ -222,12 +222,12 @@ function Resolve-Unit([string]$unit, $cfg, [bool]$strict) {
         $expanded = $cmd -replace '\{unit\}', $unit
         $rc = $null
         try {
-            if ($env:ComSpec) {
+            if (Test-WindowsHost) {
                 # Windows: run through cmd.exe (shell=True analogue).
-                & $env:ComSpec /c $expanded 2>&1 | Out-Null
+                cmd.exe /c $expanded 2>&1 | Out-Null
             } else {
                 # POSIX pwsh: run through /bin/sh.
-                & sh -c $expanded 2>&1 | Out-Null
+                sh -c $expanded 2>&1 | Out-Null
             }
             $rc = $LASTEXITCODE
         } catch {

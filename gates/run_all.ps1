@@ -99,10 +99,10 @@ function Invoke-Suite {
         exit 2
     }
     Write-Output "== suite_green =="
-    if ($env:ComSpec) {
-        & $env:ComSpec /c $suite
+    if (Test-WindowsHost) {
+        cmd.exe /c $suite
     } else {
-        & sh -c $suite
+        sh -c $suite
     }
     if ($LASTEXITCODE -ne 0) { Fail 'suite_green' }
 }

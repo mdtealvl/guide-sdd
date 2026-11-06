@@ -181,14 +181,21 @@ function Expand-Globs {
     return @($result | Sort-Object)
 }
 
+function Test-WindowsHost {
+    # Windows PowerShell 5.1 has no $IsWindows; $env:OS is set on every Windows host.
+    return ($env:OS -eq 'Windows_NT')
+}
+
 function Invoke-ShellCapture {
     # Run a configured command the way the sh twin's `sh -c` does (cmd /c on Windows) and return
     # @{ rc; out }: stdout + stderr merged, CRs dropped, trailing newlines trimmed as `$(...)` does.
+    # cmd.exe is named literally, never launched via $env:ComSpec: AV heuristics read an interpreter
+    # resolved from an env var as obfuscation (Bitdefender quarantined this file for it, #22).
     param([string]$Cmd)
     $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         # stdin is an empty pipe, as the sh twin's </dev/null: a command that reads stdin gets EOF.
-        if ($env:ComSpec) { $lines = @() | & $env:ComSpec /c $Cmd 2>&1 } else { $lines = @() | & sh -c $Cmd 2>&1 }
+        if (Test-WindowsHost) { $lines = @() | cmd.exe /c $Cmd 2>&1 } else { $lines = @() | sh -c $Cmd 2>&1 }
         $rc = $LASTEXITCODE
     } finally { $ErrorActionPreference = $prev }
     $text = ((@($lines) | ForEach-Object { "$_" }) -join "`n") -replace "`r", ''
