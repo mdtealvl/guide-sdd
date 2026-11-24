@@ -7,8 +7,11 @@
 #     -> retire_check -> suite_green -> constitution_lint* -> seam_conformance* -> qa_import_ban* -> board_check
 #     -> mutation_check -> findings_check -> fold_check
 #     -> suite_green (re-run)
-# (*) project gates run only if their concrete (non-template) .sh script exists - a fresh
-#     repo is green before you author them.
+# (*) project gates run when their concrete (non-template) .sh script exists. constitution_lint and
+#     seam_conformance are skipped without one. qa_import_ban is REQUIRED on the persona route: with
+#     no concrete script it is exit 2, unless qaImportRules is "none" (the opt-out on the record).
+#     The mechanical route has no QA persona, so it skips a missing qa_import_ban.
+# Every gate the bank did not run is named on a ">>> NOT RUN:" line above the verdict.
 # structure_check runs its --frozen half (approved diagram unchanged vs the frozen base) only on
 # the persona route's --pre-fold pass; the forward trace runs in every pass.
 #
@@ -70,6 +73,10 @@ done
 
 fail() { echo ">>> GATE FAILED: $1"; exit 1; }
 
+# Gates this pass did not run, named above the verdict: a green bank says what it did not prove.
+NOT_RUN=""
+not_run() { NOT_RUN="${NOT_RUN:+$NOT_RUN, }$1"; }
+
 run_suite() {
   SUITE=$(read_cfg "$CFG" '.suiteCmd' '')
   case "$SUITE" in
@@ -96,6 +103,7 @@ bash "$HERE/coverage_check.sh" --config "$CFG" || fail coverage_check
 
 if [ "$MECH" = 1 ]; then
   echo "== test_edit_ban == (skipped: mechanical route, no QA/Engineer split)"
+  not_run "test_edit_ban (mechanical route)"
 else
   echo "== test_edit_ban =="
   if [ -n "$BASE" ]; then
@@ -137,6 +145,7 @@ if [ -f "$HERE/constitution_lint.sh" ]; then
   bash "$HERE/constitution_lint.sh" --config "$CFG" || fail constitution_lint
 else
   echo "== constitution_lint == (skipped: cp constitution_lint.template.sh constitution_lint.sh)"
+  not_run "constitution_lint (no concrete script)"
 fi
 
 if [ -f "$HERE/seam_conformance.sh" ]; then
@@ -144,13 +153,26 @@ if [ -f "$HERE/seam_conformance.sh" ]; then
   bash "$HERE/seam_conformance.sh" --config "$CFG" || fail seam_conformance
 else
   echo "== seam_conformance == (skipped: cp seam_conformance.template.sh seam_conformance.sh)"
+  not_run "seam_conformance (no concrete script)"
 fi
 
-if [ -f "$HERE/qa_import_ban.sh" ]; then
+# qa_import_ban is the structural half of QA-blindness (Stage 5 exit: "qa_import_ban passes"), so on
+# the persona route a missing gate is exit 2, never a silent skip. "none" opts out on the record.
+QA_OPT=$(jq -r '.qaImportRules | if type == "string" then . else "" end' "$CFG" 2>/dev/null | tr -d '\r')
+if [ "$QA_OPT" = "none" ]; then
+  echo "== qa_import_ban =="
+  echo "PASS qa_import_ban: opted out (qaImportRules is \"none\") - QA tests are not checked for production-internal imports."
+  not_run "qa_import_ban (opted out)"
+elif [ -f "$HERE/qa_import_ban.sh" ]; then
   echo "== qa_import_ban =="
   bash "$HERE/qa_import_ban.sh" --config "$CFG" || fail qa_import_ban
+elif [ "$MECH" = 1 ]; then
+  echo "== qa_import_ban == (skipped: mechanical route, no QA persona; no concrete script)"
+  not_run "qa_import_ban (mechanical route)"
 else
-  echo "== qa_import_ban == (skipped: cp qa_import_ban.template.sh qa_import_ban.sh)"
+  echo "== qa_import_ban =="
+  echo "FAIL qa_import_ban: no concrete gate - cp $GD/qa_import_ban.template.sh $GD/qa_import_ban.sh and author qaImportRules in $CFG, or set qaImportRules to \"none\" to opt out on the record (INIT section 5)."
+  exit 2
 fi
 
 echo "== board_check =="
@@ -168,6 +190,7 @@ bash "$HERE/findings_check.sh" --config "$CFG" || fail findings_check
 
 if [ "$PREFOLD" = 1 ]; then
   echo "== fold_check == (skipped: --pre-fold pass; runs in the authoritative post-fold pass)"
+  not_run "fold_check (pre-fold pass)"
 else
   echo "== fold_check =="
   FC_STRICT=""; [ "$STRICT" = 1 ] && FC_STRICT="--strict"
@@ -176,4 +199,5 @@ else
   run_suite   # re-run after fold recompiles the spec index
 fi
 
+[ -n "$NOT_RUN" ] && echo ">>> NOT RUN: $NOT_RUN"
 echo ">>> ALL GATES PASSED"

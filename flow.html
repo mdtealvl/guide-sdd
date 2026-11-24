@@ -165,7 +165,7 @@ table.matrix { border-collapse: separate; border-spacing: 6px; width: 100%; min-
 
 <div class="wrap">
   <header>
-    <div class="eyebrow"><a class="home" href="welcome.html">GUIDE SDD</a> v1.19.0 &middot; flow schematic</div>
+    <div class="eyebrow"><a class="home" href="welcome.html">GUIDE SDD</a> v1.20.0 &middot; flow schematic</div>
     <h1>How work flows through GUIDE</h1>
     <p class="lede">Pick a configuration and watch one changelog item travel from the PM's request to a merged ship-SHA. Columns are stages, rows are who holds the work, and the pills under each stage are the gates that close it.</p>
   </header>
@@ -539,7 +539,7 @@ table.matrix { border-collapse: separate; border-spacing: 6px; width: 100%; min-
       r("suite_green", pass("Orchestrator's run"), pass("re-run")),
       r("constitution_lint", c.rules === "on" ? pass() : skip("no concrete script"), c.rules === "on" ? pass() : skip("not copied")),
       r("seam_conformance", c.rules === "on" ? pass("incl. a command rule") : skip("no concrete script"), c.rules === "on" ? pass() : skip("not copied")),
-      r("qa_import_ban", c.rules === "on" ? pass() : skip("no concrete script"), c.rules === "on" ? pass() : skip("not copied")),
+      r("qa_import_ban", c.rules === "on" ? pass() : skip(P ? "opted out, on the record" : "mechanical route"), c.rules === "on" ? pass() : skip(P ? "opted out" : "mechanical route")),
       r("mutation_check", c.mutation === "on" ? pass("score 82 ≥ 75") : skip("not configured"), c.mutation === "on" ? pass() : skip("not configured")),
       r("fold_check", skip("no fold commit yet"), pass(c.mode === "A" ? "resolves via tracker" : "resolves via backlog/"))
     ];

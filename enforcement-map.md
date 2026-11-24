@@ -79,7 +79,7 @@ Green boxes close on a gate; amber boxes close on a recorded human decision.
 | Check | Kind | Why this kind |
 |---|---|---|
 | `qa` persona read guard — no Read/Grep/Glob or Bash path under `paths.code`, except QA's own `testGlobs` files | Hook | Blindness has to hold *while* QA works; afterwards nothing can prove what QA read. Tier A with the plugin only. |
-| `qa_import_ban` — QA tests import no production internals | Gate (project rules) | The structural half of QA blindness, provable from the test files on any host. Fails with no rules, so it cannot pass silently. |
+| `qa_import_ban` — QA tests import no production internals | Gate (project rules) | The structural half of QA blindness, provable from the test files on any host. Required on the persona route: `run_all` exits 2 without the concrete gate, unless `"qaImportRules": "none"` opts out on the record. Fails with no rules, so it cannot pass silently. |
 | `coverage_check` — every clause has at least one tagged test | Gate | Tags are text; coverage is set membership. |
 | Suite runs red as expected; tests compile | Human (Orchestrator) | "Red for the right reason" needs reading the failures. |
 | `red_check` — the tests QA added or changed are red on the frozen tree (optional) | Gate | Red-first was required and never verified: a test that passes without the implementation freezes and reaches Validation. One run of the new tests routes it to QA. |
@@ -102,7 +102,7 @@ Green boxes close on a gate; amber boxes close on a recorded human decision.
 
 | Check | Kind | Why this kind |
 |---|---|---|
-| `run_all --pre-fold` — link → prose → coverage → test_edit_ban\* → structure → static → retire_check → suite → constitution_lint† → seam_conformance† → qa_import_ban† → board_check → mutation‡ → findings_check (fold_check skipped) | Gate helper running gates | One fail-fast bank, so nothing is forgotten. \*Persona route only. †Only when the project copied the template and wrote rules. ‡Only when `mutation.cmd` is set. |
+| `run_all --pre-fold` — link → prose → coverage → test_edit_ban\* → structure → static → retire_check → suite → constitution_lint† → seam_conformance† → qa_import_ban† → board_check → mutation‡ → findings_check (fold_check skipped) | Gate helper running gates | One fail-fast bank, so nothing is forgotten. \*Persona route only. †Only when the project copied the template and wrote rules; `qa_import_ban` is required on the persona route (missing ⇒ exit 2; `"none"` opts out on the record). Every gate not run is named on a `>>> NOT RUN:` line above the verdict. ‡Only when `mutation.cmd` is set. |
 | `constitution_lint` / `seam_conformance` — the project's own principles and seams | Gate (project rules) | Project rules as rows: regex over the tree, or `kind: command` to run a real architecture checker. One engine, no per-project script edits. |
 | `board_check` — the stage board and the Mode B backlog agree (optional; `--ship <KEY>` at record-ship) | Gate | A second store drifts within a day; `board.mjs done` closes both in one run and the gate catches every other path. |
 | `mutation_check` — the suite kills enough planted faults (optional) | Gate | Red-first proves tests fail without code, not that they catch wrong code. Survivors in changed code are Validation findings, class `test`, routed to QA. |

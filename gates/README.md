@@ -68,7 +68,7 @@ clone with no project runtime.
 | findings_check | `findings_check.ps1` / `.sh` | generic | every `<unit>.findings.md` line `F<n> [SEV]` ends `\| fixed <sha>` or `\| defer <evidence>`; "accepted" is not a disposition | 7 |
 | constitution_lint | `constitution_lint.template.ps1` / `.sh` | **project** | project principle checks (e.g. no hardcoded UI strings) | 7 |
 | seam_conformance | `seam_conformance.template.ps1` / `.sh` | **project** | each Project Details §1 seam holds | 7 |
-| qa_import_ban | `qa_import_ban.template.ps1` / `.sh` | **project** | QA tests don't import production internals (structural half of QA⊥impl; **FAILS with no rules**; the plugin hook adds the read-guard while the `qa` persona is set) | 7 |
+| qa_import_ban | `qa_import_ban.template.ps1` / `.sh` | **project** | QA tests don't import production internals (structural half of QA⊥impl; **required on the persona route**: `run_all` exits 2 without the concrete script, `"qaImportRules": "none"` opts out on the record; **FAILS with no rules**; the plugin hook adds the read-guard while the `qa` persona is set) | 7 |
 | run_all | `run_all.ps1` / `.sh` | generic | the whole bank in order, fail-fast | 7 |
 
 Shared helpers, not gates: `_common.ps1` / `.sh` (config + glob + regex) and `_rules.ps1` / `.sh` (the
@@ -229,10 +229,15 @@ contract. Run the Windows (`pwsh …`) **or** the Linux–macOS (`sh …`) form,
   **`checkCmd` unset ⇒ `static_check` exits 2** the same way; `mutation_check` runs in every pass when
   `mutation.cmd` is set.
 
-  `*` project gates run **only if** their concrete same-OS script + rules exist; else skipped with a
-  notice (a fresh repo is green before you author them).
+  `*` project gates run when their concrete same-OS script + rules exist. `constitution_lint` and
+  `seam_conformance` are skipped with a notice without one. **`qa_import_ban` is required on the
+  persona route:** no concrete script ⇒ exit 2, unless `"qaImportRules": "none"` opts out on the
+  record (the bank prints the opt-out every pass).
+  - **`>>> NOT RUN:`** — the line above the verdict names every gate this pass did not run (a skipped
+    project gate, an opted-out `qa_import_ban`, `test_edit_ban` on the mechanical route, `fold_check`
+    pre-fold). `ALL GATES PASSED` covers the gates that ran; read the line above it.
   - `-Mechanical` / `--mechanical` skips `test_edit_ban` (no QA/Engineer split: a single author writes
-    tests + code).
+    tests + code) and a missing `qa_import_ban` (no QA persona); a copied `qa_import_ban` still runs.
   - `-Strict` / `--strict` forwards to `fold_check` and `prose_check` (above). **CI should pass it.**
   - `-PreFold` / `--pre-fold` skips `fold_check` and its post-fold suite re-run (the fold commit does
     not exist until the fold). **Stage-7 two-pass pattern:** a pre-fold pass, the fold committed by
@@ -274,7 +279,7 @@ in a script.
 | `board` | optional stage board: `file` (unset = off), `title`, `store.root` / `store.closed`, `stageLabels`, `columns`, `dispatch` (persona → stage for the plugin hook), `meta`, `epics` (`board/README.md`). Read by `board_check` and `board/*.mjs`. |
 | `proseCheck` | `prose_check` tunables: `mode` (warn / strict / off), `maxParaShare`, `maxParaWords`, `minWords`, `excludeGlobs[]` (see above). |
 | `constitutionRules[]` / `seamRules[]` | project-gate rule arrays (see schema). |
-| `qaImportRules[]` | `qa_import_ban`'s rule array, same shape — typically `must_not_match` an import of a production-internal namespace/path over the QA test glob. **Why:** QA-blind independence is otherwise honor-system; this catches its structural half. |
+| `qaImportRules[]` | `qa_import_ban`'s rule array, same shape — typically `must_not_match` an import of a production-internal namespace/path over the QA test glob. The string `"none"` instead of an array is the opt-out on the record. **Why:** QA-blind independence is otherwise honor-system; this catches its structural half. |
 
 ## Static analysis and mutation testing
 
@@ -459,7 +464,8 @@ Architecture tests written as tests sit under `testGlobs`: QA owns them and they
 4. Copy the template **for your OS** to a concrete name, unedited (it reads its rule array by name):
    - Windows: `cp gates/constitution_lint.template.ps1 gates/constitution_lint.ps1` (or `seam_conformance`, `qa_import_ban`)
    - Linux/macOS: `cp gates/constitution_lint.template.sh gates/constitution_lint.sh` (or `seam_conformance`, `qa_import_ban`)
-5. `run_all` auto-detects and runs the concrete script; no `run_all.*` edit needed.
+5. `run_all` auto-detects and runs the concrete script; no `run_all.*` edit needed. `qa_import_ban` is
+   required on the persona route: missing, the bank exits 2 unless `"qaImportRules": "none"`.
 
 > **If a principle cannot be reduced to a mechanical predicate, it is NOT a gate** — it is a line on
 > the human Validation checklist (Stage 7). Don't fake judgement with a brittle regex.

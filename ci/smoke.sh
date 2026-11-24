@@ -21,7 +21,8 @@ PROJ="$WORK/proj"; mkdir -p "$PROJ"
 cd "$PROJ"
 git init -q -b main . && git config user.email ci@guide-sdd && git config user.name ci
 # INIT §5: the suite and static-check commands are mandatory (unset is exit 2, never a silent skip).
-jq '.suiteCmd = "exit 0" | .checkCmd = "exit 0"' gates/gates.config.template.json > gates/gates.config.json
+# qa_import_ban is required on the persona route; "none" is the opt-out on the record (cases below).
+jq '.suiteCmd = "exit 0" | .checkCmd = "exit 0" | .qaImportRules = "none"' gates/gates.config.template.json > gates/gates.config.json
 mkdir -p spec tests
 printf '## DEMO.1 smoke {#DEMO.1}\nWhen init runs, the system shall pass the smoke test.\n' > spec/demo.body.md
 printf '// @clause:DEMO.1\nok();\n' > tests/demo.smoke.test
@@ -635,14 +636,43 @@ expect 1 "run_all refuses unset checkCmd" sh gates/run_all.sh --mechanical
 names "run_all (no check)" "checkCmd is not set"
 git reset -q --hard HEAD~1
 
+# qa_import_ban is required on the persona route (#25): no concrete gate and no opt-out is exit 2,
+# never a skip under ALL GATES PASSED. The mechanical route has no QA persona and skips it. A copied
+# gate with a rule runs. (An explicit base of HEAD keeps test_edit_ban clean over the config commit.)
+jq '.qaImportRules = []' $CFG > "$WORK/cfg2" && cp "$WORK/cfg2" $CFG && git commit -q -am "qa rules unset"
+expect 1 "run_all refuses a missing qa_import_ban (persona route)" sh gates/run_all.sh HEAD
+names "run_all (no qa gate)" "FAIL qa_import_ban: no concrete gate"
+[ "$LAST_RC" = 2 ] || { echo "FAIL  missing qa_import_ban should exit 2 (rc=$LAST_RC)"; fails=$((fails+1)); }
+case "$LAST_OUT" in *"ALL GATES PASSED"*) echo "FAIL  missing qa_import_ban still printed ALL GATES PASSED"; fails=$((fails+1));; esac
+twin "run_all (no qa gate)" "$LAST_OUT" "$LAST_RC" gates/run_all.ps1 HEAD
+expect 0 "run_all --mechanical skips a missing qa_import_ban" sh gates/run_all.sh --mechanical
+names "run_all (mechanical)" ">>> NOT RUN: test_edit_ban (mechanical route), constitution_lint (no concrete script), seam_conformance (no concrete script), qa_import_ban (mechanical route)"
+twin "run_all (mechanical)" "$LAST_OUT" "$LAST_RC" gates/run_all.ps1 -Mechanical
+cp gates/qa_import_ban.template.sh gates/qa_import_ban.sh
+cp gates/qa_import_ban.template.ps1 gates/qa_import_ban.ps1
+jq '.qaImportRules = [{"id":"qa-no-impl","kind":"must_not_match","paths":"tests/**","pattern":"import internal","message":"m"}]' $CFG > "$WORK/cfg2" && cp "$WORK/cfg2" $CFG
+git add gates && git commit -q -m "qa gate installed"
+expect 0 "run_all runs the concrete qa_import_ban" sh gates/run_all.sh HEAD
+names "run_all (qa gate)" "PASS qa_import_ban: 1 rule(s), 0 failing"
+names "run_all (qa gate, not run)" ">>> NOT RUN: constitution_lint (no concrete script), seam_conformance (no concrete script)"
+twin "run_all (qa gate)" "$LAST_OUT" "$LAST_RC" gates/run_all.ps1 HEAD
+git reset -q --hard HEAD~2
+# "none" opts out on the record, in the gate itself and in the bank.
+expect 0 "qa_import_ban PASS: opted out with none" sh gates/qa_import_ban.template.sh --config $CFG
+names "qa_import_ban (none)" "opted out (qaImportRules is \"none\")"
+twin "qa_import_ban (none)" "$LAST_OUT" "$LAST_RC" gates/qa_import_ban.template.ps1 -Config $CFG
+
 # Whole bank over the clean demo tree (base from .frozen).
 expect 0 "run_all clean (base from .frozen)" sh gates/run_all.sh
 names "run_all (static_check)" "PASS static_check: checkCmd exited 0"
 names "run_all (mutation_check)" "mutation_check: not configured"
+names "run_all (qa opt-out)" "PASS qa_import_ban: opted out"
+names "run_all (not run)" ">>> NOT RUN: constitution_lint (no concrete script), seam_conformance (no concrete script), qa_import_ban (opted out)"
 twin "run_all" "$LAST_OUT" "$LAST_RC" gates/run_all.ps1
 expect 0 "run_all HEAD clean" sh gates/run_all.sh HEAD
 expect 0 "run_all --pre-fold clean (frozen-diagram half runs)" sh gates/run_all.sh --pre-fold
 names "run_all (pre-fold)" "structure_check --frozen"
+names "run_all (pre-fold, not run)" "fold_check (pre-fold pass)"
 twin "run_all (pre-fold)" "$LAST_OUT" "$LAST_RC" gates/run_all.ps1 -PreFold
 
 if [ "$fails" -eq 0 ]; then echo "SMOKE PASS"; else echo "SMOKE FAIL ($fails)"; exit 1; fi

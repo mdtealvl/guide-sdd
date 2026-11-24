@@ -191,6 +191,10 @@ mkdir -p backlog                            # SKIP in Mode A (the tracker is the
      Each seam registered in Project Details §1 maps to one `seamRules[]` entry, its `id` keyed to a
      `#SEAM-N`. Where the stack has an architecture checker (import-linter, dependency-cruiser,
      ArchUnit, NetArchTest, go-arch-lint), make the row `kind: command` and let the checker do it.
+   - **`qa_import_ban` is required on the persona route.** Copy `qa_import_ban.template.*` the same way
+     and author `qaImportRules[]` (QA tests must not import production internals), or set
+     `"qaImportRules": "none"` to opt out on the record. With neither, `run_all` exits 2 at that
+     gate (the mechanical route skips it). Tier B relies on this gate for the QA⊥Engineer split.
 
 ## 6. Smoke test the gates (must pass before you trust the framework)
 
@@ -241,7 +245,8 @@ printf '\n## DEMO.2 unfollowed {#DEMO.2}\nThe system shall have no test, on purp
    committing and run `test_edit_ban` with `HEAD`; it must FAIL naming the file (the working tree is
    diffed, not just commits). Revert.
 4. Set `suiteCmd` and `checkCmd` for the demo (`"exit 0"` is enough here; the real commands follow in
-   §5) and run
+   §5), make sure `qa_import_ban` is copied with a rule or opted out with `"qaImportRules": "none"`
+   (§5 step 2), and run
    the whole bank — **Windows:**
 
 ```powershell
@@ -254,9 +259,11 @@ pwsh gates/run_all.ps1 HEAD   # generic gates in order; pass a RESOLVING base (r
 sh gates/run_all.sh HEAD   # generic gates in order; pass a RESOLVING base (real CI passes the QA-frozen commit)
 ```
 
-- `run_all` skips absent project gates, and skips `fold_check` only under `-PreFold` / `--pre-fold`;
-  here the full bank runs, and the demo has no spec commit past the base, so expect it clean over the
-  demo corpus.
+- `run_all` skips an absent `constitution_lint` / `seam_conformance`, and skips `fold_check` only under
+  `-PreFold` / `--pre-fold`; here the full bank runs, and the demo has no spec commit past the base, so
+  expect it clean over the demo corpus.
+- An absent `qa_import_ban` with no `"none"` opt-out is exit 2 on this (persona) run.
+- The `>>> NOT RUN:` line above the verdict names each gate the pass did not run.
 - It exits 0 on the clean demo tree, nonzero if any gate fails. Remove the demo files when done.
 - If a gate errors on paths/regex (not a real PASS/FAIL), fix `gates.config.json` — never edit a
   generic gate body; they are spine and must stay stack-agnostic.

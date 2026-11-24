@@ -7,7 +7,11 @@
 #     -> retire_check -> suite_green -> constitution_lint* -> seam_conformance* -> qa_import_ban* -> board_check
 #     -> mutation_check -> findings_check -> fold_check
 #     -> suite_green (re-run)
-# (*) project gates run only if their concrete (non-template) .ps1 script exists.
+# (*) project gates run when their concrete (non-template) .ps1 script exists. constitution_lint and
+#     seam_conformance are skipped without one. qa_import_ban is REQUIRED on the persona route: with
+#     no concrete script it is exit 2, unless qaImportRules is "none" (the opt-out on the record).
+#     The mechanical route has no QA persona, so it skips a missing qa_import_ban.
+# Every gate the bank did not run is named on a ">>> NOT RUN:" line above the verdict.
 # structure_check runs its -Frozen half (approved diagram unchanged vs the frozen base) only on
 # the persona route's -PreFold pass; the forward trace runs in every pass.
 #
@@ -84,6 +88,10 @@ function Fail([string]$name) {
     exit 1
 }
 
+# Gates this pass did not run, named above the verdict: a green bank says what it did not prove.
+$script:NotRun = [System.Collections.Generic.List[string]]::new()
+function Add-NotRun([string]$what) { $script:NotRun.Add($what) }
+
 function Invoke-Gate([string]$script, [string[]]$gateArgs) {
     # Runs the sibling .ps1, streaming its stdout straight through. Returns nothing -
     # callers check $LASTEXITCODE (set by the child pwsh) to avoid capturing the
@@ -128,6 +136,7 @@ if ($LASTEXITCODE -ne 0) { Fail 'coverage_check' }
 
 if ($Mechanical) {
     Write-Output "== test_edit_ban == (skipped: mechanical route, no QA/Engineer split)"
+    Add-NotRun 'test_edit_ban (mechanical route)'
 } else {
     Write-Output "== test_edit_ban =="
     $tebArgs = @()
@@ -171,6 +180,7 @@ if (Test-Path -LiteralPath (Join-Path $HereDir 'constitution_lint.ps1')) {
     if ($LASTEXITCODE -ne 0) { Fail 'constitution_lint' }
 } else {
     Write-Output "== constitution_lint == (skipped: cp constitution_lint.template.ps1 constitution_lint.ps1)"
+    Add-NotRun 'constitution_lint (no concrete script)'
 }
 
 if (Test-Path -LiteralPath (Join-Path $HereDir 'seam_conformance.ps1')) {
@@ -179,14 +189,27 @@ if (Test-Path -LiteralPath (Join-Path $HereDir 'seam_conformance.ps1')) {
     if ($LASTEXITCODE -ne 0) { Fail 'seam_conformance' }
 } else {
     Write-Output "== seam_conformance == (skipped: cp seam_conformance.template.ps1 seam_conformance.ps1)"
+    Add-NotRun 'seam_conformance (no concrete script)'
 }
 
-if (Test-Path -LiteralPath (Join-Path $HereDir 'qa_import_ban.ps1')) {
+# qa_import_ban is the structural half of QA-blindness (Stage 5 exit: "qa_import_ban passes"), so on
+# the persona route a missing gate is exit 2, never a silent skip. "none" opts out on the record.
+$qaOpt = Get-CfgValue $cfgGlobal 'qaImportRules' $null
+if ($qaOpt -is [string] -and $qaOpt -ceq 'none') {
+    Write-Output "== qa_import_ban =="
+    Write-Output 'PASS qa_import_ban: opted out (qaImportRules is "none") - QA tests are not checked for production-internal imports.'
+    Add-NotRun 'qa_import_ban (opted out)'
+} elseif (Test-Path -LiteralPath (Join-Path $HereDir 'qa_import_ban.ps1')) {
     Write-Output "== qa_import_ban =="
     Invoke-Gate 'qa_import_ban.ps1' @('-Config', $CFG)
     if ($LASTEXITCODE -ne 0) { Fail 'qa_import_ban' }
+} elseif ($Mechanical) {
+    Write-Output "== qa_import_ban == (skipped: mechanical route, no QA persona; no concrete script)"
+    Add-NotRun 'qa_import_ban (mechanical route)'
 } else {
-    Write-Output "== qa_import_ban == (skipped: cp qa_import_ban.template.ps1 qa_import_ban.ps1)"
+    Write-Output "== qa_import_ban =="
+    Write-Output "FAIL qa_import_ban: no concrete gate - cp $GD/qa_import_ban.template.ps1 $GD/qa_import_ban.ps1 and author qaImportRules in $CFG, or set qaImportRules to `"none`" to opt out on the record (INIT section 5)."
+    exit 2
 }
 
 Write-Output "== board_check =="
@@ -205,6 +228,7 @@ if ($LASTEXITCODE -ne 0) { Fail 'findings_check' }
 
 if ($PreFold) {
     Write-Output "== fold_check == (skipped: --pre-fold pass; runs in the authoritative post-fold pass)"
+    Add-NotRun 'fold_check (pre-fold pass)'
 } else {
     Write-Output "== fold_check =="
     $fcArgs = @('-Config', $CFG)
@@ -215,4 +239,5 @@ if ($PreFold) {
     Invoke-Suite   # re-run after fold recompiles the spec index
 }
 
+if ($script:NotRun.Count -gt 0) { Write-Output (">>> NOT RUN: " + ($script:NotRun -join ', ')) }
 Write-Output ">>> ALL GATES PASSED"

@@ -28,6 +28,8 @@ try {
     $cfgObj = Get-Content gates/gates.config.template.json -Raw | ConvertFrom-Json
     $cfgObj.suiteCmd = 'exit 0'
     $cfgObj.checkCmd = 'exit 0'
+    # qa_import_ban is required on the persona route; "none" is the opt-out on the record (cases below).
+    $cfgObj.qaImportRules = 'none'
     [IO.File]::WriteAllText("$proj/gates/gates.config.json", ($cfgObj | ConvertTo-Json -Depth 10), $utf8)
     New-Item -ItemType Directory -Force spec, tests | Out-Null
     [IO.File]::WriteAllText("$proj/spec/demo.body.md", "## DEMO.1 smoke {#DEMO.1}`nWhen init runs, the system shall pass the smoke test.`n", $utf8)
@@ -611,13 +613,42 @@ try {
     Names 'run_all (no check)' 'checkCmd is not set'
     git reset -q --hard HEAD~1
 
+    # qa_import_ban is required on the persona route (#25): no concrete gate and no opt-out is exit 2,
+    # never a skip under ALL GATES PASSED. The mechanical route has no QA persona and skips it. A copied
+    # gate with a rule runs. (An explicit base of HEAD keeps test_edit_ban clean over the config commit.)
+    $noQa = Get-Content $cfg -Raw | ConvertFrom-Json
+    $noQa.qaImportRules = @()
+    [IO.File]::WriteAllText("$proj/$cfg", ($noQa | ConvertTo-Json -Depth 10), $utf8)
+    git commit -q -am 'qa rules unset'
+    Expect 1 'run_all refuses a missing qa_import_ban (persona route)' @('gates/run_all.ps1', 'HEAD')
+    Names 'run_all (no qa gate)' 'FAIL qa_import_ban: no concrete gate'
+    if ($script:lastRc -ne 2) { Write-Output "FAIL  missing qa_import_ban should exit 2 (rc=$($script:lastRc))"; $script:fails++ }
+    if ($script:lastOut -like '*ALL GATES PASSED*') { Write-Output 'FAIL  missing qa_import_ban still printed ALL GATES PASSED'; $script:fails++ }
+    Expect 0 'run_all -Mechanical skips a missing qa_import_ban' @('gates/run_all.ps1', '-Mechanical')
+    Names 'run_all (mechanical)' '>>> NOT RUN: test_edit_ban (mechanical route), constitution_lint (no concrete script), seam_conformance (no concrete script), qa_import_ban (mechanical route)'
+    Copy-Item gates/qa_import_ban.template.ps1 gates/qa_import_ban.ps1
+    $withQa = Get-Content $cfg -Raw | ConvertFrom-Json
+    $withQa.qaImportRules = @([pscustomobject]@{ id = 'qa-no-impl'; kind = 'must_not_match'; paths = 'tests/**'; pattern = 'import internal'; message = 'm' })
+    [IO.File]::WriteAllText("$proj/$cfg", ($withQa | ConvertTo-Json -Depth 10), $utf8)
+    git add gates ; git commit -q -m 'qa gate installed'
+    Expect 0 'run_all runs the concrete qa_import_ban' @('gates/run_all.ps1', 'HEAD')
+    Names 'run_all (qa gate)' 'PASS qa_import_ban: 1 rule(s), 0 failing'
+    Names 'run_all (qa gate, not run)' '>>> NOT RUN: constitution_lint (no concrete script), seam_conformance (no concrete script)'
+    git reset -q --hard HEAD~2
+    # "none" opts out on the record, in the gate itself and in the bank.
+    Expect 0 'qa_import_ban PASS: opted out with none' @('gates/qa_import_ban.template.ps1', '-Config', $cfg)
+    Names 'qa_import_ban (none)' 'opted out (qaImportRules is "none")'
+
     # Whole bank over the clean demo tree (base from .frozen), then with an explicit base.
     Expect 0 'run_all clean (base from .frozen)' @('gates/run_all.ps1')
     Names 'run_all (static_check)' 'PASS static_check: checkCmd exited 0'
     Names 'run_all (mutation_check)' 'mutation_check: not configured'
+    Names 'run_all (qa opt-out)' 'PASS qa_import_ban: opted out'
+    Names 'run_all (not run)' '>>> NOT RUN: constitution_lint (no concrete script), seam_conformance (no concrete script), qa_import_ban (opted out)'
     Expect 0 'run_all HEAD clean' @('gates/run_all.ps1', 'HEAD')
     Expect 0 'run_all -PreFold clean (frozen-diagram half runs)' @('gates/run_all.ps1', '-PreFold')
     Names 'run_all (pre-fold)' 'structure_check --frozen'
+    Names 'run_all (pre-fold, not run)' 'fold_check (pre-fold pass)'
 
     if ($script:fails -eq 0) { Write-Output 'SMOKE PASS'; exit 0 } else { Write-Output "SMOKE FAIL ($($script:fails))"; exit 1 }
 } finally {

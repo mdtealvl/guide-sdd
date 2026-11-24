@@ -30,6 +30,9 @@ proves the gate config and scripts are the ones QA froze. `suiteCmd` and `checkC
 unset `checkCmd` is exit 2 too; `"none"` is the recorded opt-out) — an unset suite is
 exit 2, never a skip.
 
+The bank names every gate it did not run on a `>>> NOT RUN:` line above the verdict. Read it before
+accepting the green.
+
 | Gate | Proves | Type |
 |---|---|---|
 | `coverage_check` | every clause-ID → ≥1 test-ID (both directions); tags in notes do not count; skip/only markers are named | generic script |
@@ -38,15 +41,16 @@ exit 2, never a skip.
 | `link_check` | every spec cross-ref resolves to a real anchor/shard | generic script |
 | `constitution_lint` | project principle checks hold | template + config |
 | `seam_conformance` | architecture seams (`#SEAM-N`) not bypassed | template + config |
-| `qa_import_ban` | QA tests import nothing production-internal (fails with no rules) | template + config |
+| `qa_import_ban` | QA tests import nothing production-internal (fails with no rules; required on the persona route, `"none"` opts out on the record) | template + config |
 | `static_check` | lint / type-check / format check passes, or findings stay at or under the ratchet baseline | generic script + `checkCmd` |
 | `suite_green` | the project suite exits 0, **re-run by the Orchestrator** | runner (project details) |
 | `mutation_check` | optional: the suite kills enough planted faults (score ≥ `minScore`, or the tool's own threshold) | generic script + `mutation.cmd` |
 | `retire_check` | no retired name survives in the spec, tests or docs (`warn` by default; `strict` fails) | generic script |
 | `findings_check` | every finding in `<unit>.findings.md` ends `fixed <sha>` or `defer <evidence>` | generic script |
 
-The Orchestrator re-runs the suite; an agent's "tests pass" is not accepted. Project-specific gates
-run only if their concrete script + rules exist.
+The Orchestrator re-runs the suite; an agent's "tests pass" is not accepted. `constitution_lint` and
+`seam_conformance` run only if their concrete script + rules exist; `qa_import_ban` is required on the
+persona route (exit 2 when missing).
 
 ### 2. Fresh Validation — four lenses, one verdict
 

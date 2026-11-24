@@ -1,6 +1,6 @@
 # GUIDE SDD — Gated, Unified, Intent-Driven Engineering
 
-> **v1.19.0 — 2026-11-06.** A reusable, token-efficient, spec-first / persona-split development
+> **v1.20.0 — 2026-11-24.** A reusable, token-efficient, spec-first / persona-split development
 > method that drops into large, multi-developer projects worked by humans **and** AI agents. It
 > merges two mature in-house practices (Mistwright's *How We Work*, Polars' *How To Develop*) with
 > the published SOTA into one copyable **spine** + a small, indexed **per-project surface**.
@@ -509,6 +509,20 @@ Full record in `constitution.changelog.md`.
   in one spec commit of their own. Commit each fold by itself, with the unit in the message. A table-row
   clause needs an anchor to count as declared. The config template gains `paths.archive`,
   `clauseRetiredRegex` and `foldCheck.allowGlobs`; the defaults apply when they are unset.
+Full record in `constitution.changelog.md`.
+
+### v1.20.0 Amendment — `qa_import_ban` required; the verdict names gates not run (2026-11-24)
+
+**No invariant changed; still ten.**
+- **`qa_import_ban` is required on the persona route** (closes #25): with no concrete gate, `run_all`
+  exits 2 at that step instead of skipping it under `ALL GATES PASSED`. `"qaImportRules": "none"`
+  is the opt-out on the record, printed every pass. The mechanical route has no QA persona and skips a
+  missing gate.
+- **`>>> NOT RUN:`** — the line above the verdict names every gate the pass did not run: a project
+  gate with no concrete script, an opted-out `qa_import_ban`, `test_edit_ban` on the mechanical route,
+  `fold_check` pre-fold.
+- **On update:** a persona-route project that never copied `qa_import_ban.template.*` goes red at
+  that gate. Copy the template and author `qaImportRules[]`, or set the key to `"none"`.
 Full record in `constitution.changelog.md`.
 
 ## Map to the source practices

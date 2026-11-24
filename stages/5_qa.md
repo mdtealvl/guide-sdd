@@ -51,7 +51,8 @@ half only; the rest is on you.
 - **No code in test files.** A QA test must not import production internals beyond the contracted
   surface — it tests through the same API a caller has. The `qa_import_ban` gate
   (`gates/qa_import_ban.ps1` (Windows) / `gates/qa_import_ban.sh` (Linux/macOS), `gates/README.md`)
-  gives a **partial structural proof** of QA ⊥ implementation.
+  gives a **partial structural proof** of QA ⊥ implementation. The bank requires it on this route:
+  `run_all` exits 2 without the concrete gate, unless `"qaImportRules": "none"` opts out on the record.
 - **Tag every test with its clause-ID** (`@clause:<id>` per `gates.config.json`) so `coverage_check`
   resolves it.
 - Tests must be **red and compiling** at handoff — red because no impl yet; compiling so the Engineer
