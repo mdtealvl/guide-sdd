@@ -39,6 +39,10 @@
     "scoreRegex": null,
     "minScore": 0
   },
+  "amendCheck": {
+    "_comment": "amend_check (an amended clause needs a test, or with --plan a planned scenario, changed in the same unit). Amended = declared live at the branch point and now, with a different block text (the working form: redeclare the clause under its own ID in the working shard). Proven = a changed file carries its tag. Excused = a 'Wording-only: <ids>' line in a commit message since the branch point. Branch point = merge-base(baseRef, HEAD), or --from. mode: warn | strict | off. See gates/README.md.",
+    "mode": "warn"
+  },
   "retireCheck": {
     "_comment": "retire_check (a retired name must not survive in the spec, tests or docs). Names = gates/.retired (file; one 'old -> new' per line) + tokens matching identRegex that are in removed lines of the paths.code diff vs {base}, were in paths.code at {base} and are gone now. Hits = whole-word occurrences in paths.spec, testGlobs and extraGlobs, minus excludeGlobs, minus lines matching tombstoneRegex, minus names in allow. mode: warn | strict | off. Unset file/identRegex/tombstoneRegex take the built-in defaults (git grep -E syntax). Remove the section for \"not configured\". See gates/README.md.",
     "mode": "warn",

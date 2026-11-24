@@ -36,6 +36,11 @@ Every change to canonical spec text — typo, new section, or wrong claim alike:
    code commits. History (prior wording, rationale, reconciliation) lives in git and the changelog item,
    never in the document; `git log` / `git blame` on the shard is the clause → unit trace.
 
+- **Amending a clause that already has a test:** restate it in the working shard under **its own ID**,
+  declared as a clause (anchor or definition line), with the full new text. Not a table row, not a
+  "becomes X" note, not a new ID.
+  - `amend_check` then requires a planned scenario (Stage 4) and a changed test (Stage 5) for it.
+  - A change that alters no behaviour: `Wording-only: <clause-IDs>` on a line of the spec commit message.
 - What the chat *surfaces* but the PM has not *committed to* is **not** written until explicitly decided.
 
 ## Writing the clauses

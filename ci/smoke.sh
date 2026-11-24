@@ -478,6 +478,57 @@ in_rt() { (cd "$RT" && "$@"); }
 twin_rt() { [ "$COMPARE" = 1 ] || return 0; cd "$RT"; twin "$@"; cd "$PROJ"; }
 rt_cfg() { jq "$1" "$RT/rt.base.json" > "$RT/rt.json"; }
 
+# amend_check (#26): a clause amended in the unit (same ID, new text) needs a changed test or plan.
+mk_rt am1
+mkdir -p "$RT/spec/working" "$RT/spec/archive"
+printf '# Types\n\n- **TYP.37** - old text. {#TYP.37}\n- **TYP.38** - stays\n  the same. {#TYP.38}\n' > "$RT/spec/typ.body.md"
+printf '// @clause:TYP.37\n// @clause:TYP.38\n' > "$RT/tests/typ.test"
+echo '{"baseRef":"main","paths":{"spec":"spec/**/*.body.md"},"testGlobs":["tests/**"],"amendCheck":{"mode":"strict"}}' > "$RT/rt.base.json"
+rt_cfg '.'
+git -C "$RT" add -A >/dev/null && git -C "$RT" commit -q -m seed
+expect 0 "amend_check PASS: nothing changed on the base branch" in_rt sh gates/amend_check.sh --config rt.json
+names "amend_check (base)" "no spec shard changed"
+twin_rt "amend_check (base)" "$LAST_OUT" "$LAST_RC" gates/amend_check.ps1 -Config rt.json
+git -C "$RT" checkout -q -b unit
+# The working shard redeclares TYP.37 with new text, reflows TYP.38 and adds TYP.39.
+printf '# U-1\n\n- **TYP.37** - new text. {#TYP.37}\n- **TYP.38** - stays the\n  same. {#TYP.38}\n- **TYP.39** - brand new. {#TYP.39}\n' > "$RT/spec/working/U-1.body.md"
+git -C "$RT" add -A >/dev/null && git -C "$RT" commit -q -m "U-1: spec"
+expect 1 "amend_check FAIL: a clause redeclared in the working shard, its test untouched" in_rt sh gates/amend_check.sh --config rt.json
+names "amend_check (amended)" "AMENDED TYP.37"
+case "$LAST_OUT" in *"AMENDED TYP.38"*|*"AMENDED TYP.39"*) echo "FAIL  amend_check: a reflowed or a new clause reported as amended"; fails=$((fails+1));; esac
+twin_rt "amend_check (amended)" "$LAST_OUT" "$LAST_RC" gates/amend_check.ps1 -Config rt.json
+expect 1 "amend_check --plan FAIL: no planned scenario for the amended clause" in_rt sh gates/amend_check.sh --config rt.json --plan
+twin_rt "amend_check (plan, none)" "$LAST_OUT" "$LAST_RC" gates/amend_check.ps1 -Config rt.json -Plan
+printf '@clause:TYP.37 S1\n' > "$RT/spec/working/U-1.plan.body.md"
+expect 0 "amend_check --plan PASS: a new plan shard tags the amended clause" in_rt sh gates/amend_check.sh --config rt.json --plan
+twin_rt "amend_check (plan)" "$LAST_OUT" "$LAST_RC" gates/amend_check.ps1 -Config rt.json -Plan
+printf '// new assertion\n' >> "$RT/tests/typ.test"
+expect 0 "amend_check PASS: the tagged test changed" in_rt sh gates/amend_check.sh --config rt.json
+names "amend_check (proven)" "1 amended clause(s)"
+twin_rt "amend_check (proven)" "$LAST_OUT" "$LAST_RC" gates/amend_check.ps1 -Config rt.json
+git -C "$RT" checkout -q -- tests/typ.test
+rt_cfg '.amendCheck.mode = "warn"'
+expect 0 "amend_check warn mode: the clause prints, exit 0" in_rt sh gates/amend_check.sh --config rt.json
+names "amend_check (warn)" "WARN amend_check"
+twin_rt "amend_check (warn)" "$LAST_OUT" "$LAST_RC" gates/amend_check.ps1 -Config rt.json
+rt_cfg '.'
+git -C "$RT" commit -q --allow-empty -m "U-1: wording" -m "Wording-only: TYP.37"
+expect 0 "amend_check PASS: Wording-only in a commit message excuses the clause" in_rt sh gates/amend_check.sh --config rt.json
+names "amend_check (wording)" "1 wording-only"
+twin_rt "amend_check (wording)" "$LAST_OUT" "$LAST_RC" gates/amend_check.ps1 -Config rt.json
+git -C "$RT" reset -q --soft HEAD~1
+# The fold replaces the canonical block and archives the working shard: still amended, still unproven.
+printf '# Types\n\n- **TYP.37** - new text. {#TYP.37}\n- **TYP.38** - stays\n  the same. {#TYP.38}\n- **TYP.39** - brand new. {#TYP.39}\n' > "$RT/spec/typ.body.md"
+git -C "$RT" mv spec/working/U-1.body.md spec/archive/U-1.body.md
+git -C "$RT" add -A >/dev/null && git -C "$RT" commit -q -m "U-1: fold"
+expect 1 "amend_check FAIL: still amended after the fold" in_rt sh gates/amend_check.sh --config rt.json
+names "amend_check (folded)" "AMENDED TYP.37  (declared in spec/typ.body.md;"
+twin_rt "amend_check (folded)" "$LAST_OUT" "$LAST_RC" gates/amend_check.ps1 -Config rt.json
+rt_cfg '.baseRef = "no-such-branch"'
+expect 1 "amend_check strict mode: no branch point is exit 2" in_rt sh gates/amend_check.sh --config rt.json
+rc2 "amend_check (strict, no branch point)"
+twin_rt "amend_check (strict, no branch point)" "$LAST_OUT" "$LAST_RC" gates/amend_check.ps1 -Config rt.json
+
 # retire_check (#18)
 mk_rt rt1
 printf 'class WriterIntake { void submit_old() {} void KeepMe() {} }\n' > "$RT/src/WriterIntake.cs"
@@ -666,6 +717,7 @@ twin "qa_import_ban (none)" "$LAST_OUT" "$LAST_RC" gates/qa_import_ban.template.
 expect 0 "run_all clean (base from .frozen)" sh gates/run_all.sh
 names "run_all (static_check)" "PASS static_check: checkCmd exited 0"
 names "run_all (mutation_check)" "mutation_check: not configured"
+names "run_all (amend_check)" "PASS amend_check"
 names "run_all (qa opt-out)" "PASS qa_import_ban: opted out"
 names "run_all (not run)" ">>> NOT RUN: constitution_lint (no concrete script), seam_conformance (no concrete script), qa_import_ban (opted out)"
 twin "run_all" "$LAST_OUT" "$LAST_RC" gates/run_all.ps1

@@ -165,7 +165,7 @@ table.matrix { border-collapse: separate; border-spacing: 6px; width: 100%; min-
 
 <div class="wrap">
   <header>
-    <div class="eyebrow"><a class="home" href="welcome.html">GUIDE SDD</a> v1.20.0 &middot; flow schematic</div>
+    <div class="eyebrow"><a class="home" href="welcome.html">GUIDE SDD</a> v1.21.0 &middot; flow schematic</div>
     <h1>How work flows through GUIDE</h1>
     <p class="lede">Pick a configuration and watch one changelog item travel from the PM's request to a merged ship-SHA. Columns are stages, rows are who holds the work, and the pills under each stage are the gates that close it.</p>
   </header>
@@ -533,6 +533,7 @@ table.matrix { border-collapse: separate; border-spacing: 6px; width: 100%; min-
       r("link_check", pass(), pass()),
       r("prose_check", pass(), pass()),
       r("coverage_check", pass(), pass()),
+      r("amend_check", pass("amended clauses have a changed test"), pass()),
       r("test_edit_ban", P ? pass("vs the frozen SHA") : skip("mechanical route"), P ? pass() : skip("mechanical route")),
       r("structure_check", pass(P ? "--frozen + trace" : "trace"), pass("trace")),
       r("static_check", c.static === "tool" ? pass(brown ? "ratchet: 12 = baseline" : "lint, types, format") : skip("opted out, on the record"), c.static === "tool" ? pass() : skip("opted out")),

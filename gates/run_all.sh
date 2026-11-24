@@ -3,7 +3,8 @@
 # failing gate, so it drops into CI and pre-merge hooks unchanged.
 #
 # Order (Stage 7 ship):
-#   link_check -> prose_check -> coverage_check -> test_edit_ban -> structure_check -> static_check
+#   link_check -> prose_check -> coverage_check -> amend_check -> test_edit_ban -> structure_check
+#     -> static_check
 #     -> retire_check -> suite_green -> constitution_lint* -> seam_conformance* -> qa_import_ban* -> board_check
 #     -> mutation_check -> findings_check -> fold_check
 #     -> suite_green (re-run)
@@ -100,6 +101,9 @@ bash "$HERE/prose_check.sh" --config "$CFG" --base "$BASE" $PC_STRICT || fail pr
 
 echo "== coverage_check =="
 bash "$HERE/coverage_check.sh" --config "$CFG" || fail coverage_check
+
+echo "== amend_check =="
+bash "$HERE/amend_check.sh" --config "$CFG" || fail amend_check
 
 if [ "$MECH" = 1 ]; then
   echo "== test_edit_ban == (skipped: mechanical route, no QA/Engineer split)"

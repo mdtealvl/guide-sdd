@@ -3,7 +3,8 @@
 # failing gate, so it drops into CI and pre-merge hooks unchanged.
 #
 # Order (Stage 7 ship):
-#   link_check -> prose_check -> coverage_check -> test_edit_ban -> structure_check -> static_check
+#   link_check -> prose_check -> coverage_check -> amend_check -> test_edit_ban -> structure_check
+#     -> static_check
 #     -> retire_check -> suite_green -> constitution_lint* -> seam_conformance* -> qa_import_ban* -> board_check
 #     -> mutation_check -> findings_check -> fold_check
 #     -> suite_green (re-run)
@@ -133,6 +134,10 @@ if ($LASTEXITCODE -ne 0) { Fail 'prose_check' }
 Write-Output "== coverage_check =="
 Invoke-Gate 'coverage_check.ps1' @('-Config', $CFG)
 if ($LASTEXITCODE -ne 0) { Fail 'coverage_check' }
+
+Write-Output "== amend_check =="
+Invoke-Gate 'amend_check.ps1' @('-Config', $CFG)
+if ($LASTEXITCODE -ne 0) { Fail 'amend_check' }
 
 if ($Mechanical) {
     Write-Output "== test_edit_ban == (skipped: mechanical route, no QA/Engineer split)"

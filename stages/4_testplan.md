@@ -34,6 +34,8 @@ CB.07     → S3        → T.CB.07.a         → integration → explicit claus
 - Every clause appears ≥1 time. A clause with no scenario is dead spec (delete it) or missing coverage
   (add a scenario).
 - `coverage_check --plan` verifies this matrix to close the stage.
+- An **amended** clause (same ID, new text — `stages/3_spec.md`) needs a scenario in **this unit's** plan
+  for the new text; the scenario that planned the old text does not count (`amend_check --plan`).
 
 ## Declare an oracle source per planned test
 
@@ -71,6 +73,9 @@ Each planned test names **where its expected value comes from** — one of:
 - `coverage_check --plan` — `gates/coverage_check.ps1 -Plan` (Windows) /
   `gates/coverage_check.sh --plan` (Linux/macOS).
   (PASS: every clause-ID in the manifest → ≥1 planned scenario).
+- `amend_check --plan` — `gates/amend_check.ps1 -Plan` (Windows) / `gates/amend_check.sh --plan`
+  (Linux/macOS). Every clause amended since the branch point is tagged in a plan shard changed in this
+  unit. `warn` by default; `amendCheck.mode: strict` fails.
 - **Coverage scope:** `coverage_check` is **whole-corpus at ship** — every clause in `paths.spec` needs
   a test. For per-unit feedback in-loop, scope it with `coverage_check --manifest <file>` / `-Manifest
   <file>` (Windows); the ship-time pass stays whole-corpus.

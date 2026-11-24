@@ -18,7 +18,7 @@ unit open.
 
 From anywhere inside the repo: `pwsh gates/run_all.ps1 <base> -PreFold`
 / `sh gates/run_all.sh <base> --pre-fold` (persona route) or add `-Mechanical` / `--mechanical`
-(mechanical route). It runs `link_check` + `prose_check` + `coverage_check` + (`test_edit_ban` +
+(mechanical route). It runs `link_check` + `prose_check` + `coverage_check` + `amend_check` + (`test_edit_ban` +
 `structure_check --frozen`, persona only) + `structure_check` + `static_check` + `retire_check` + `suite_green` + the project
 gates + `mutation_check` (when configured) + `findings_check`, but **SKIPS** `fold_check` —
 the fold commit does not exist yet (§4).
@@ -36,6 +36,7 @@ accepting the green.
 | Gate | Proves | Type |
 |---|---|---|
 | `coverage_check` | every clause-ID → ≥1 test-ID (both directions); tags in notes do not count; skip/only markers are named | generic script |
+| `amend_check` | every clause amended since the branch point has a changed test file tagging it, or a `Wording-only:` commit line (`warn` by default; `strict` fails) | generic script |
 | `test_edit_ban` | no test file, test-runner config, gate script or gate config differs from the frozen SHA (working tree incl. untracked; renames not collapsed) — persona route only | generic script |
 | `structure_check` | pre-fold, persona only: no structure shard differs from the frozen SHA (the PM-approved diagram did not move); every pass: every class and member in every structure shard resolves to an identifier under `paths.code`, and a class under `Removed` is absent | generic script |
 | `link_check` | every spec cross-ref resolves to a real anchor/shard | generic script |

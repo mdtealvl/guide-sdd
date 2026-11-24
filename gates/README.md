@@ -57,6 +57,7 @@ clone with no project runtime.
 | token_ledger | `token_ledger.ps1` / `.sh` | generic (helper) | the Stage-4b read ledger: `add` appends a hash-stamped row with its token estimate, `verify` names STALE rows (exit 1), `report` prints the `tokens:` lines | 4b, every slice end, 7 |
 | link_check | `link_check.ps1` / `.sh` | generic | every spec cross-ref resolves to a real anchor/shard, and every clause-ID cited (a clause body included) to a declaration — only an ID's own anchor, or the first ID of a heading / definition line, declares it. Citing a retired clause WARNs. Links to repo files under `linkCheck.skipGlobs` or `paths.archive` are not checked | 3, 7 |
 | prose_check | `prose_check.ps1` / `.sh` | generic | spec shards are terse and structured (SDD-PROP-09): paragraph-word share + longest paragraph, **changed shards vs base** by default (`-All` / `--all` for the corpus); `proseCheck.mode` warn / strict / off | 3, 7 |
+| amend_check | `amend_check.ps1` / `.sh` | generic | an **amended** clause (same ID, different text since the branch point) has a test file, or with `--plan` a plan shard, carrying its tag that changed in the same unit; `Wording-only: <ids>` in a commit message excuses it; `amendCheck.mode` warn / strict / off | 4, 5, 7 |
 | fold_check | `fold_check.ps1` / `.sh` | generic | the fold is committed by itself: every non-merge commit since the base that changes a live spec shard touches only the spec home (spec, archive, structure shards, build plan, backlog, `foldCheck.allowGlobs`), names a `unitIdRegex` unit that resolves, and adds no `per <unit-id>, YYYY-MM-DD` pin; no live spec shard is left uncommitted. No git = exit 2. CI runs **`--strict`** | 7 |
 | static_check | `static_check.ps1` / `.sh` | generic | the project's linter / type checker / format check (`checkCmd`) passes, or its finding count stays at or under `staticCheck.baseline` (the brownfield ratchet); **`checkCmd` is mandatory** (unset = exit 2; `"none"` opts out on the record) | 6, 7 |
 | suite_green | `suiteCmd` wrapper | generic | the project suite exits 0; **`suiteCmd` is mandatory** (unset = exit 2, never a skip) | 6, 7 |
@@ -85,8 +86,8 @@ The Stage Index (PROCESS.md §0) names which gate closes which stage; this is th
 contract. Run the Windows (`pwsh …`) **or** the Linux–macOS (`sh …`) form, not both.
 
 - **Per-stage:** `link_check` + `prose_check` + `structure_check --plan` after any spec edit (Stage 3);
-  `coverage_check --plan` at Stage 4; `structure_check --plan` + `token_ledger verify` / `report` at Stage 4b
-  and `token_ledger report --slice` at every slice end; `coverage_check` then `freeze`, then `red_check`
+  `coverage_check --plan` + `amend_check --plan` at Stage 4; `structure_check --plan` + `token_ledger verify` / `report` at Stage 4b
+  and `token_ledger report --slice` at every slice end; `coverage_check` + `amend_check`, then `freeze`, then `red_check`
   (when configured), at end of Stage 5;
   `test_edit_ban <frozen-sha>` + `structure_check --frozen <frozen-sha>` + `retire_check` +
   `affected_tests` + `static_check` + `suite_green` at end of Stage 6; `mutation_check` (when configured)
@@ -108,6 +109,7 @@ contract. Run the Windows (`pwsh …`) **or** the Linux–macOS (`sh …`) form,
   | structure_check (forward trace) | `pwsh gates/structure_check.ps1` (`-Changed <base>` to scope) | `sh gates/structure_check.sh` (`--changed <base>` to scope) |
   | token_ledger (add a row) | `pwsh gates/token_ledger.ps1 add -Plan <file> -Kind <read\|range\|grep\|pin\|skip> -By <S> [-For <S\|*>] [-Aud any\|qa\|eng] -Path <p> [-Range <r>] [-Note <t>]` | `sh gates/token_ledger.sh add --plan <file> --kind … --by … [--for …] [--aud …] --path … [--range …] [--note …]` |
   | token_ledger (verify / report) | `pwsh gates/token_ledger.ps1 verify -Plan <file> [-For <S>]` · `… report -Plan <file> [-Slice <S>]` | `sh gates/token_ledger.sh verify --plan <file> [--for <S>]` · `… report --plan <file> [--slice <S>]` |
+  | amend_check | `pwsh gates/amend_check.ps1 [-Plan] [-From <sha>]` | `sh gates/amend_check.sh [--plan] [--from <sha>]` |
   | fold_check | `pwsh gates/fold_check.ps1 -Base <baseRef>` | `sh gates/fold_check.sh --base <baseRef>` |
   | fold_check (CI, strict) | `pwsh gates/fold_check.ps1 -Base <baseRef> -Strict` | `sh gates/fold_check.sh --base <baseRef> --strict` |
   | constitution_lint | `pwsh gates/constitution_lint.ps1` | `sh gates/constitution_lint.sh` |
@@ -212,8 +214,8 @@ contract. Run the Windows (`pwsh …`) **or** the Linux–macOS (`sh …`) form,
 
 - **Ship (Stage 7):** run the whole bank, fail-fast, in order:
   ```
-  link_check → prose_check → coverage_check → test_edit_ban → structure_check → static_check
-             → retire_check → suite_green → constitution_lint* → seam_conformance* → qa_import_ban*
+  link_check → prose_check → coverage_check → amend_check → test_edit_ban → structure_check
+             → static_check → retire_check → suite_green → constitution_lint* → seam_conformance* → qa_import_ban*
              → board_check → mutation_check → findings_check → fold_check → suite_green (re-run)
   ```
   (`structure_check --frozen` precedes the trace on the persona route's `--pre-fold` pass only.
@@ -270,6 +272,7 @@ in a script.
 | `checkCmd` | the lint + type-check + format-check command, from `#TOOL-7`; **mandatory** (`"none"` opts out on the record). |
 | `staticCheck` | `findingRegex` + `baseline` (the ratchet), `fileCmd` + `fileGlobs` (the plugin's per-edit loop; default `paths.code`). |
 | `mutation` | optional: `cmd` (from `#TOOL-8`; `{base}` = the QA-frozen SHA), `scoreRegex`, `minScore`. |
+| `amendCheck` | `amend_check`: `mode` (`warn` default / `strict` / `off`). The branch point is `merge-base(baseRef, HEAD)`. Absent = `warn`. |
 | `retireCheck` | `retire_check`: `mode` (`warn` default / `strict` / `off`), `file` (default `gates/.retired`), `identRegex`, `tombstoneRegex`, `extraGlobs[]`, `excludeGlobs[]`, `allow[]`. Section absent = "not configured". |
 | `redCheck` | optional, `red_check`: `cmd` (holds `{tests}`), `passRegex` (group 1 = test name), `joiner` (default `\|`), `globs[]` (default `testGlobs`), `allowGreen[]`. |
 | `affectedTests` | optional, `affected_tests`: `cmd` (holds `{tests}`), `joiner` (default `redCheck.joiner`), `globs[]` (default `testGlobs`), `extraStems[]`. |
@@ -342,6 +345,26 @@ Four gates move grep work out of Stage 7 Validation, so its budget goes to confo
   never a loop over the tree.
 - A `cmd` is one line, run from the project root under `sh -c` / `cmd /c`, with `{tests}` filled in.
   Quote `{tests}` where the runner's filter needs it (`--filter "FullyQualifiedName~{tests}"`).
+
+**`amend_check`** — an amended clause needs a test changed in the same unit.
+
+- `coverage_check` is per clause-ID: a clause whose text changes keeps its ID, and the test that proved
+  the old text still covers it. `amend_check` reads the amendment from the diff.
+- **Amended** = declared live at the branch point and now, with a different block text. A block is the
+  declaring line up to the next declaration or heading, whitespace collapsed (a reflow is not an
+  amendment), over the live shards outside `paths.archive`.
+- **Working form** (`stages/3_spec.md`): redeclare the clause under its own ID in the working shard,
+  with the full new text. A table row or a "becomes X" note declares nothing and is not seen.
+- **Proven** = a file carrying the clause's tag was added or changed since the branch point: a test
+  file by default, a plan shard with `--plan`.
+- **Excused** = a line `Wording-only: <id> [<id> ...]` in a commit message since the branch point.
+- Each unproven clause prints `  AMENDED <id>  (declared in ...)`.
+- `mode`: `warn` (default; the lines print, exit 0), `strict` (FAIL), `off`.
+- Branch point: `merge-base(baseRef, HEAD)`, else `origin/<baseRef>`; `--from <sha>` overrides. On the
+  base branch itself only uncommitted work is judged. None resolvable: `warn` skips, `strict` is exit 2
+  (a shallow CI clone must fetch the base branch).
+- Granularity is the file: any change to a file carrying the tag counts. `red_check` proves the changed
+  test is red before the implementation.
 
 **`retire_check`** — a retired name must not survive in the spec, tests or docs.
 - Retired names: `gates/.retired` (`retireCheck.file`), one `old -> new` per line (`old` alone is fine;

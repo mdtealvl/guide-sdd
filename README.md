@@ -1,6 +1,6 @@
 # GUIDE SDD — Gated, Unified, Intent-Driven Engineering
 
-> **v1.20.0 — 2026-11-24.** A reusable, token-efficient, spec-first / persona-split development
+> **v1.21.0 — 2026-11-24.** A reusable, token-efficient, spec-first / persona-split development
 > method that drops into large, multi-developer projects worked by humans **and** AI agents. It
 > merges two mature in-house practices (Mistwright's *How We Work*, Polars' *How To Develop*) with
 > the published SOTA into one copyable **spine** + a small, indexed **per-project surface**.
@@ -523,6 +523,21 @@ Full record in `constitution.changelog.md`.
   `fold_check` pre-fold.
 - **On update:** a persona-route project that never copied `qa_import_ban.template.*` goes red at
   that gate. Copy the template and author `qaImportRules[]`, or set the key to `"none"`.
+Full record in `constitution.changelog.md`.
+
+### v1.21.0 Amendment — `amend_check`: an amended clause needs a changed test (2026-11-24)
+
+**No invariant changed; still ten.**
+- **The gap** (closes #26): coverage is per clause-ID. A unit that changes what an existing clause says
+  keeps the ID, so the test of the old text still passed `coverage_check`, plan and tests alike.
+- **Working form:** restate the clause in the working shard under its own ID, with the full new text
+  (`stages/3_spec.md`). No second ID, no re-tagging at the fold.
+- **`amend_check`** (both twins, in `run_all` after `coverage_check`): a clause whose block text differs
+  from the branch point needs a test file carrying its tag that changed in the same unit, or with
+  `--plan` a plan shard. `Wording-only: <ids>` on a line of a commit message excuses a change that
+  alters no behaviour.
+- **On update:** `amendCheck.mode` is `warn` when unset: unproven clauses print as `AMENDED` lines and
+  the bank stays green. Set `strict` once the warnings are clean.
 Full record in `constitution.changelog.md`.
 
 ## Map to the source practices

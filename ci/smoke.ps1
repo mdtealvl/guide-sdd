@@ -436,6 +436,63 @@ try {
     function InRt([scriptblock]$b) { Push-Location $script:rt; try { & $b } finally { Pop-Location } }
     function Not-Names([string]$label, [string]$needle) { if ($script:lastOut -like "*$needle*") { Write-Output "FAIL  ${label}: output names $needle"; $script:fails++ } }
 
+    # amend_check (#26): a clause amended in the unit (same ID, new text) needs a changed test or plan.
+    New-Rt 'am1'
+    New-Item -ItemType Directory -Force "$rt/spec/working", "$rt/spec/archive" | Out-Null
+    W 'spec/typ.body.md' "# Types`n`n- **TYP.37** - old text. {#TYP.37}`n- **TYP.38** - stays`n  the same. {#TYP.38}`n"
+    W 'tests/typ.test' "// @clause:TYP.37`n// @clause:TYP.38`n"
+    W 'rt.base.json' '{"baseRef":"main","paths":{"spec":"spec/**/*.body.md"},"testGlobs":["tests/**"],"amendCheck":{"mode":"strict"}}'
+    RtCfg $null
+    git -C $rt add -A | Out-Null ; git -C $rt commit -q -m seed
+    InRt {
+        Expect 0 'amend_check PASS: nothing changed on the base branch' @('gates/amend_check.ps1', '-Config', 'rt.json')
+        Names 'amend_check (base)' 'no spec shard changed'
+    }
+    git -C $rt checkout -q -b unit
+    # The working shard redeclares TYP.37 with new text, reflows TYP.38 and adds TYP.39.
+    W 'spec/working/U-1.body.md' "# U-1`n`n- **TYP.37** - new text. {#TYP.37}`n- **TYP.38** - stays the`n  same. {#TYP.38}`n- **TYP.39** - brand new. {#TYP.39}`n"
+    git -C $rt add -A | Out-Null ; git -C $rt commit -q -m 'U-1: spec'
+    InRt {
+        Expect 1 'amend_check FAIL: a clause redeclared in the working shard, its test untouched' @('gates/amend_check.ps1', '-Config', 'rt.json')
+        Names 'amend_check (amended)' 'AMENDED TYP.37'
+        Not-Names 'amend_check (reflow)' 'AMENDED TYP.38'
+        Not-Names 'amend_check (new clause)' 'AMENDED TYP.39'
+        Expect 1 'amend_check -Plan FAIL: no planned scenario for the amended clause' @('gates/amend_check.ps1', '-Config', 'rt.json', '-Plan')
+    }
+    W 'spec/working/U-1.plan.body.md' "@clause:TYP.37 S1`n"
+    InRt { Expect 0 'amend_check -Plan PASS: a new plan shard tags the amended clause' @('gates/amend_check.ps1', '-Config', 'rt.json', '-Plan') }
+    [IO.File]::AppendAllText("$rt/tests/typ.test", "// new assertion`n", $utf8)
+    InRt {
+        Expect 0 'amend_check PASS: the tagged test changed' @('gates/amend_check.ps1', '-Config', 'rt.json')
+        Names 'amend_check (proven)' '1 amended clause(s)'
+    }
+    git -C $rt checkout -q -- tests/typ.test
+    RtCfg { param($o) $o.amendCheck.mode = 'warn' }
+    InRt {
+        Expect 0 'amend_check warn mode: the clause prints, exit 0' @('gates/amend_check.ps1', '-Config', 'rt.json')
+        Names 'amend_check (warn)' 'WARN amend_check'
+    }
+    RtCfg $null
+    git -C $rt commit -q --allow-empty -m 'U-1: wording' -m 'Wording-only: TYP.37'
+    InRt {
+        Expect 0 'amend_check PASS: Wording-only in a commit message excuses the clause' @('gates/amend_check.ps1', '-Config', 'rt.json')
+        Names 'amend_check (wording)' '1 wording-only'
+    }
+    git -C $rt reset -q --soft HEAD~1
+    # The fold replaces the canonical block and archives the working shard: still amended, still unproven.
+    W 'spec/typ.body.md' "# Types`n`n- **TYP.37** - new text. {#TYP.37}`n- **TYP.38** - stays`n  the same. {#TYP.38}`n- **TYP.39** - brand new. {#TYP.39}`n"
+    git -C $rt mv spec/working/U-1.body.md spec/archive/U-1.body.md
+    git -C $rt add -A | Out-Null ; git -C $rt commit -q -m 'U-1: fold'
+    InRt {
+        Expect 1 'amend_check FAIL: still amended after the fold' @('gates/amend_check.ps1', '-Config', 'rt.json')
+        Names 'amend_check (folded)' 'AMENDED TYP.37  (declared in spec/typ.body.md;'
+    }
+    RtCfg { param($o) $o.baseRef = 'no-such-branch' }
+    InRt {
+        Expect 1 'amend_check strict mode: no branch point is exit 2' @('gates/amend_check.ps1', '-Config', 'rt.json')
+        Rc2 'amend_check (strict, no branch point)'
+    }
+
     # retire_check (#18)
     New-Rt 'rt1'
     W 'src/WriterIntake.cs' "class WriterIntake { void submit_old() {} void KeepMe() {} }`n"
@@ -643,6 +700,7 @@ try {
     Expect 0 'run_all clean (base from .frozen)' @('gates/run_all.ps1')
     Names 'run_all (static_check)' 'PASS static_check: checkCmd exited 0'
     Names 'run_all (mutation_check)' 'mutation_check: not configured'
+    Names 'run_all (amend_check)' 'PASS amend_check'
     Names 'run_all (qa opt-out)' 'PASS qa_import_ban: opted out'
     Names 'run_all (not run)' '>>> NOT RUN: constitution_lint (no concrete script), seam_conformance (no concrete script), qa_import_ban (opted out)'
     Expect 0 'run_all HEAD clean' @('gates/run_all.ps1', 'HEAD')

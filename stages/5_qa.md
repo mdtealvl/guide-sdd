@@ -95,6 +95,9 @@ ban holds for the Engineer regardless.
 - `coverage_check` — `gates/coverage_check.ps1` (Windows) /
   `gates/coverage_check.sh` (Linux/macOS). (PASS: every clause-ID → ≥1 test-ID; tags in notes do not
   count; skip/only markers are named.)
+- `amend_check` — `gates/amend_check.ps1` (Windows) / `gates/amend_check.sh` (Linux/macOS). Every clause
+  amended since the branch point has a test file carrying its tag that changed in this unit: the old
+  test for the old text is not proof of the new text.
 - Suite is RED-as-expected and tests compile (Orchestrator re-runs to confirm).
 - **Freeze** (Orchestrator): commit QA's tests, then `pwsh gates/freeze.ps1 -Unit <ITEM-ID>` /
   `sh gates/freeze.sh --unit <ITEM-ID>`. It refuses a dirty tree, writes `gates/.frozen`, and prints the
