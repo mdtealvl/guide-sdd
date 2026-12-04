@@ -164,6 +164,20 @@ check "$(grep -c 'assets/' "$T/err")" 0 "sweep names no asset"
 [ $((t1-t0)) -le 30 ] || { echo "FAIL  sweep exceeded 30s"; fails=$((fails+1)); }
 rm -rf "$P/assets" "$P/tests/new.test"
 
+echo "-- sweep cost against a far frozen base is linear in the diff (duplicate check holds classified paths only)"
+( cd "$P" && sha=$(git rev-parse HEAD) && printf 'sha=%s\n' "$sha" > sdd/gates/.frozen && git add sdd/gates/.frozen && git commit -q -m freeze \
+  && mkdir -p bulk/a_deliberately_long_directory_name_so_each_path_is_long/and_a_second_long_directory_name_under_it && i=0 && while [ $i -lt 5000 ]; do printf 'x' > "bulk/a_deliberately_long_directory_name_so_each_path_is_long/and_a_second_long_directory_name_under_it/asset_number_$i.bin"; i=$((i+1)); done \
+  && printf 'edited\n' >> tests/a.test && git add -A && git commit -q -m "5000 files and one test edit after the freeze" \
+  && printf 'again\n' >> tests/a.test )
+t0=$(date +%s)
+run 2 "post sweep: 5000-path diff vs .frozen + 1 test both committed and dirty" --post engineer "" "$BASH"
+t1=$(date +%s)
+echo "      sweep over a 5000-path diff took $((t1-t0))s"
+check "$(grep -c 'tests/a.test (testGlob' "$T/err")" 1 "a test in both git status and the frozen diff is named once"
+check "$(grep -c 'bulk/' "$T/err")" 0 "sweep names no bulk file"
+[ $((t1-t0)) -le 30 ] || { echo "FAIL  sweep over a 5000-path frozen diff exceeded 30s"; fails=$((fails+1)); }
+( cd "$P" && git checkout -q -- tests && git reset -q --hard HEAD~2 )
+
 echo "-- PG.1 persona source precedence: agent_type first, then env, then marker"
 run 2 "PG.1a agent_type=qa denies Read of src (blind), no env/marker" --pre "" "" "$(read_agent Read "$P/src/foo.ts" qa)"
 check "$(test -f "$P/sdd/.persona" && echo present || echo absent)" absent "PG.1a agent_type persona (qa) writes no session stamp/marker"
