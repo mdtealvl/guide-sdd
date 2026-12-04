@@ -535,8 +535,6 @@ hashes() { # $1 nl-list of paths -> HS: "<blob hash> <path>" per path, same orde
       case $p in *\\*) fs "$p"; p=$R ;; esac
       case $p in \"*\") p=${p#\"}; p=${p%\"} ;; esac
       p="$pfx$p"
-      if [ $indiff = 1 ]; then case $seen in *"$nl$p$nl"*) continue ;; esac; fi   # status paths are unique
-      seen="$seen$p$nl"
       lb=""
       case $p in
         "$gd"/.frozen) continue ;;
@@ -545,6 +543,10 @@ hashes() { # $1 nl-list of paths -> HS: "<blob hash> <path>" per path, same orde
            elif first_match "$p" "$globs" "$cglobs"; then lb="testGlob '$HIT'"; fi ;;
       esac
       [ -n "$lb" ] || continue
+      # Only a classified path is remembered: an unclassified one is dropped above either way, and keeping
+      # every path made the duplicate check quadratic in the size of the diff against the frozen base.
+      if [ $indiff = 1 ]; then case $seen in *"$nl$p$nl"*) continue ;; esac; fi   # status paths are unique
+      seen="$seen$p$nl"
       bad="$bad  $p ($lb)$nl"; bp="$bp$p$nl"
     done
   done
